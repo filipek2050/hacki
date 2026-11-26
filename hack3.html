@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hack 3 — Signal Sync</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --orange: #f5b64e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    button, a { font: inherit; }
+    .app { width: min(100%, 980px); margin: 0 auto; }
+    .topbar { display: flex; align-items: center; gap: 14px; padding: 5px 0 17px; border-bottom: 1px solid #284149; }
+    .brand-mark { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid #23616a; border-radius: 14px; background: #10272d; color: var(--cyan); font-size: 22px; }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .timer { margin-left: auto; text-align: right; }
+    .eyebrow, .status, .meta, .signal-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow { color: #788a91; font-size: 9px; font-weight: 700; }
+    .time { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #40cda9, #51d9eb); transition: width .1s linear; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; margin: 17px 0 15px; padding: 10px 13px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; color: #819298; font-size: 9px; }
+    .meta strong { color: #c9d6d8; font-weight: 700; }
+    .meta .online { margin-left: auto; color: var(--cyan); }
+    .instruction { margin: 0 0 16px; color: #9cabb0; font-size: 12px; line-height: 1.6; }
+    .instruction::before { content: "›"; margin-right: 9px; color: var(--cyan); font-weight: 900; }
+    .panel { padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: rgba(17, 29, 35, .9); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .panel-header h1 { margin: 3px 0 0; font-size: 13px; letter-spacing: .06em; }
+    .pill { padding: 6px 9px; border: 1px solid #29515a; border-radius: 6px; background: #10252b; color: #70d9e4; font-size: 9px; font-weight: 750; white-space: nowrap; }
+
+    .signal-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(14px, 5vw, 42px);
+      width: min(100%, 590px);
+      margin: 0 auto;
+      padding: 12px clamp(4px, 2vw, 18px) 2px;
+    }
+
+    .signal {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      --signal-color: var(--cyan);
+      --signal-glow: rgba(84, 216, 233, .3);
+    }
+
+    .signal-head { min-height: 28px; text-align: center; }
+    .signal-name { color: var(--signal-color); font-size: 9px; font-weight: 800; }
+    .signal-frequency { margin-top: 3px; color: #52656b; font-family: ui-monospace, monospace; font-size: 7px; }
+
+    .track {
+      position: relative;
+      width: min(100%, 76px);
+      height: clamp(210px, 35vw, 330px);
+      overflow: hidden;
+      border: 1px solid #1c3038;
+      border-radius: 10px;
+      background:
+        repeating-linear-gradient(to bottom, transparent 0, transparent 26px, rgba(96, 123, 132, .08) 27px, transparent 28px),
+        linear-gradient(180deg, #0b1318, #0d171c 50%, #0b1318);
+      box-shadow: inset 0 0 14px rgba(0, 0, 0, .35);
+    }
+
+    .target-zone {
+      position: absolute;
+      right: 7%;
+      left: 7%;
+      height: 21%;
+      border: 1px solid color-mix(in srgb, var(--signal-color) 70%, transparent);
+      border-radius: 4px;
+      background: color-mix(in srgb, var(--signal-color) 12%, transparent);
+      box-shadow: inset 0 0 12px color-mix(in srgb, var(--signal-color) 8%, transparent);
+    }
+
+    .marker {
+      position: absolute;
+      top: 50%;
+      right: 0;
+      left: 0;
+      z-index: 1;
+      height: 4px;
+      border-radius: 5px;
+      background: var(--signal-color);
+      box-shadow: 0 0 8px var(--signal-glow), 0 0 18px var(--signal-glow);
+      transform: translateY(-50%);
+    }
+
+    .marker::before, .marker::after { position: absolute; top: 50%; width: 7px; height: 7px; border-radius: 50%; background: var(--signal-color); content: ""; transform: translateY(-50%); }
+    .marker::before { left: -1px; }
+    .marker::after { right: -1px; }
+
+    .signal-key {
+      width: min(100%, 58px);
+      min-height: 44px;
+      border: 1px solid #31515b;
+      border-radius: 8px;
+      background: #12222a;
+      color: var(--cyan);
+      cursor: pointer;
+      font-family: ui-monospace, monospace;
+      font-size: 18px;
+      font-weight: 850;
+      transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+    }
+
+    .signal-key:hover { border-color: var(--cyan); background: #17323a; }
+    .signal-key:active { transform: scale(.96); }
+    .signal-key:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .signal.locked { --signal-color: var(--green); --signal-glow: rgba(75, 230, 175, .38); }
+    .signal.locked .signal-key { border-color: #3ac492; background: #12392f; color: var(--green); box-shadow: 0 0 14px rgba(75, 230, 175, .14); }
+    .signal.locked .marker { box-shadow: 0 0 8px var(--signal-glow), 0 0 18px var(--signal-glow); }
+    .signal.miss .signal-key { border-color: #cb7859; background: #38241e; color: #ffad87; }
+    .signal.disabled { opacity: .42; }
+    .signal-key:disabled { cursor: default; }
+
+    .bottom { display: flex; align-items: center; gap: 10px; min-height: 68px; margin-top: 15px; padding: 10px 2px; border-top: 1px solid #22343b; }
+    .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #2a5966; box-shadow: 0 0 11px rgba(84, 216, 233, .25); }
+    .status { color: #75868c; font-size: 9px; }
+    .status strong { color: var(--cyan); font-size: 10px; }
+    .round-status { margin-left: 8px; color: #c4d2d4; font-family: ui-monospace, monospace; font-size: 10px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .button {
+      display: inline-flex;
+      min-height: 39px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 15px;
+      border: 1px solid #2a424a;
+      border-radius: 8px;
+      background: #111e24;
+      color: #bac9cc;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 750;
+      text-decoration: none;
+      transition: background .16s ease, border-color .16s ease;
+    }
+
+    .button:hover { border-color: #4e8290; background: #172a31; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+    .button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .button:disabled { cursor: default; opacity: .55; }
+
+    @media (max-width: 560px) {
+      body { padding: 12px; }
+      .panel { padding: 13px 10px; }
+      .signal-grid { gap: 10px; padding-right: 0; padding-left: 0; }
+      .track { height: clamp(205px, 58vw, 280px); }
+      .signal-name { font-size: 8px; }
+      .signal-key { min-height: 40px; }
+      .meta { gap: 8px; font-size: 8px; }
+      .meta .online { margin-left: 0; }
+      .bottom { flex-wrap: wrap; padding: 13px 2px; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+      .status { font-size: 8px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">∿</div>
+      <div>
+        <div class="brand-name">SIGNAL SYNC</div>
+        <div class="brand-subtitle">Zsynchronizuj sygnały w odpowiednim momencie</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer">20.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję do hacka 3" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Hack 3 — krok po kroku</h2>
+          <ol>
+            <li>Naciśnij <strong>ROZPOCZNIJ</strong>.</li>
+            <li>Każdy tor ma swój przycisk: sygnał A — <strong>Q</strong>, B — <strong>W</strong>, C — <strong>E</strong>, D — <strong>R</strong>. Możesz też kliknąć przycisk pod torem.</li>
+            <li>Obserwuj poruszającą się kreskę. Naciśnij przypisany przycisk, gdy kreska znajdzie się wewnątrz podświetlonej strefy.</li>
+            <li>Zrób tak dla wszystkich czterech sygnałów, zanim skończy się czas.</li>
+          </ol>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress"></div></div>
+
+    <div class="meta">
+      <span>TRYB <strong>SYNC-04</strong></span>
+      <span>SYGNAŁY <strong id="signal-count">0/4</strong></span>
+      <span class="online">● OKNO AKTYWNE</span>
+    </div>
+    <p class="instruction">Naciśnij klawisz lub przycisk, gdy poruszający się sygnał znajdzie się w podświetlonej strefie.</p>
+
+    <section class="panel" aria-labelledby="sync-title">
+      <div class="panel-header">
+        <div>
+          <div class="eyebrow">Synchronizacja impulsów</div>
+          <h1 id="sync-title">TIMING ARRAY</h1>
+        </div>
+        <span class="pill" id="phase-pill">GOTOWY DO STARTU</span>
+      </div>
+
+      <div class="signal-grid" id="signal-grid">
+        <article class="signal" data-index="0">
+          <div class="signal-head">
+            <div class="signal-name">SIG_A</div>
+            <div class="signal-frequency">0.98 Hz</div>
+          </div>
+          <div class="track" aria-label="Tor sygnału A">
+            <div class="target-zone"></div>
+            <div class="marker"></div>
+          </div>
+          <button class="signal-key" type="button" aria-label="Synchronizuj sygnał A klawiszem Q" disabled>Q</button>
+        </article>
+        <article class="signal" data-index="1">
+          <div class="signal-head">
+            <div class="signal-name">SIG_B</div>
+            <div class="signal-frequency">0.74 Hz</div>
+          </div>
+          <div class="track" aria-label="Tor sygnału B">
+            <div class="target-zone"></div>
+            <div class="marker"></div>
+          </div>
+          <button class="signal-key" type="button" aria-label="Synchronizuj sygnał B klawiszem W" disabled>W</button>
+        </article>
+        <article class="signal" data-index="2">
+          <div class="signal-head">
+            <div class="signal-name">SIG_C</div>
+            <div class="signal-frequency">0.71 Hz</div>
+          </div>
+          <div class="track" aria-label="Tor sygnału C">
+            <div class="target-zone"></div>
+            <div class="marker"></div>
+          </div>
+          <button class="signal-key" type="button" aria-label="Synchronizuj sygnał C klawiszem E" disabled>E</button>
+        </article>
+        <article class="signal" data-index="3">
+          <div class="signal-head">
+            <div class="signal-name">SIG_D</div>
+            <div class="signal-frequency">0.96 Hz</div>
+          </div>
+          <div class="track" aria-label="Tor sygnału D">
+            <div class="target-zone"></div>
+            <div class="marker"></div>
+          </div>
+          <button class="signal-key" type="button" aria-label="Synchronizuj sygnał D klawiszem R" disabled>R</button>
+        </article>
+      </div>
+    </section>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text">GOTOWY DO STARTU</strong></span>
+      <span class="round-status" id="round-status">[0/4]</span>
+      <div class="actions">
+        <button class="button primary" id="start-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">WRÓĆ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const durationMs = 20000;
+      const keyMap = { q: 0, w: 1, e: 2, r: 3 };
+      const speeds = [1.2, 1.47, 1.32, 1.6];
+      const phases = [0.18, 0.63, 1.13, 1.58];
+      const signals = [...document.querySelectorAll(".signal")].map((element, index) => ({
+        element,
+        marker: element.querySelector(".marker"),
+        zone: element.querySelector(".target-zone"),
+        button: element.querySelector(".signal-key"),
+        target: 0,
+        locked: false,
+        phase: phases[index]
+      }));
+      const timerElement = document.getElementById("timer");
+      const progress = document.getElementById("progress");
+      const signalCount = document.getElementById("signal-count");
+      const phasePill = document.getElementById("phase-pill");
+      const statusText = document.getElementById("status-text");
+      const statusDot = document.getElementById("status-dot");
+      const roundStatus = document.getElementById("round-status");
+      const startButton = document.getElementById("start-button");
+      let phase = "ready";
+      let startedAt = 0;
+      let animationFrame = 0;
+      let audioContext = null;
+      let activeMiss = -1;
+
+      function playTone(frequency, duration = 0.07, volume = 0.08) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioContext ??= new AudioContextClass();
+        if (audioContext.state === "suspended") audioContext.resume();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+        gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(volume, audioContext.currentTime + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration + 0.01);
+      }
+
+      function updatePositions(now) {
+        const elapsed = (now - startedAt) / 1000;
+        signals.forEach((signal, index) => {
+          if (signal.locked) return;
+          const cycle = (elapsed * speeds[index] + signal.phase) % 2;
+          const position = (cycle <= 1 ? cycle : 2 - cycle) * 100;
+          signal.marker.style.top = `${position}%`;
+          if (activeMiss === index) signal.element.classList.remove("miss");
+        });
+        activeMiss = -1;
+      }
+
+      function updateTimer(now) {
+        const remaining = Math.max(0, durationMs - (now - startedAt));
+        timerElement.textContent = (remaining / 1000).toFixed(1).padStart(4, "0");
+        progress.style.width = `${(1 - remaining / durationMs) * 100}%`;
+        if (remaining === 0) {
+          finishGame(false);
+          return false;
+        }
+        return true;
+      }
+
+      function animate(now) {
+        if (phase !== "active") return;
+        if (!updateTimer(now)) return;
+        updatePositions(now);
+        animationFrame = window.requestAnimationFrame(animate);
+      }
+
+      function updateCount() {
+        const locked = signals.filter((signal) => signal.locked).length;
+        signalCount.textContent = `${locked}/4`;
+        roundStatus.textContent = `[${locked}/4]`;
+      }
+
+      function finishGame(won) {
+        if (phase !== "active") return;
+        phase = won ? "complete" : "failed";
+        window.cancelAnimationFrame(animationFrame);
+        signals.forEach((signal) => { signal.button.disabled = true; });
+        startButton.disabled = false;
+        startButton.textContent = "ZAGRAJ PONOWNIE";
+        if (won) {
+          progress.style.width = "100%";
+          phasePill.textContent = "SYNCHRONIZACJA OK";
+          statusText.textContent = "WSZYSTKIE SYGNAŁY ZGRANE";
+          statusDot.style.background = "var(--green)";
+          statusDot.style.boxShadow = "0 0 11px rgba(75, 230, 175, .55)";
+          signals.forEach((signal) => signal.element.classList.add("locked"));
+          playTone(1040, 0.2, 0.1);
+          window.showGameResult(true, "", performance.now() - startedAt);
+        } else {
+          phasePill.textContent = "LIMIT CZASU";
+          statusText.textContent = "LIMIT 20 SEKUND — HACK ZAKOŃCZONY";
+          statusDot.style.background = "#ff886e";
+          statusDot.style.boxShadow = "0 0 11px rgba(255, 104, 82, .55)";
+          playTone(180, 0.18, 0.07);
+          window.showGameResult(false, "Nie udało się zsynchronizować wszystkich sygnałów. Spróbuj ponownie.");
+        }
+      }
+
+      function hitSignal(index) {
+        if (phase !== "active" || signals[index].locked) return;
+        const signal = signals[index];
+        const trackHeight = signal.element.querySelector(".track").clientHeight;
+        const markerPosition = parseFloat(signal.marker.style.top);
+        const zoneTop = parseFloat(signal.zone.style.top);
+        const zoneHeight = signal.zone.getBoundingClientRect().height / trackHeight * 100;
+        const zoneCenter = zoneTop + zoneHeight / 2;
+        const tolerance = zoneHeight / 2 + 1.5;
+
+        if (Math.abs(markerPosition - zoneCenter) <= tolerance) {
+          signal.locked = true;
+          signal.button.disabled = true;
+          signal.element.classList.remove("miss");
+          signal.element.classList.add("locked");
+          signal.zone.style.background = "rgba(75, 230, 175, .2)";
+          playTone(880, 0.085, 0.09);
+          updateCount();
+          statusText.textContent = `SYGNAŁ ${String.fromCharCode(65 + index)} ZSYNCHRONIZOWANY`;
+          statusDot.style.background = "var(--green)";
+          statusDot.style.boxShadow = "0 0 11px rgba(75, 230, 175, .45)";
+          if (signals.every((item) => item.locked)) finishGame(true);
+          return;
+        }
+
+        signal.element.classList.add("miss");
+        playTone(190, 0.09, 0.055);
+        finishGame(false);
+      }
+
+      function startGame() {
+        window.cancelAnimationFrame(animationFrame);
+        phase = "active";
+        startedAt = performance.now();
+        activeMiss = -1;
+        signals.forEach((signal) => {
+          signal.locked = false;
+          signal.target = 17 + Math.random() * 66;
+          signal.phase = Math.random() * 2;
+          signal.element.classList.remove("locked", "miss");
+          signal.zone.style.top = `${signal.target - 10.5}%`;
+          signal.zone.style.background = "";
+          signal.marker.style.top = `${signal.phase <= 1 ? signal.phase : 2 - signal.phase}%`;
+          signal.button.disabled = false;
+        });
+        updateCount();
+        timerElement.textContent = "20.0";
+        progress.style.width = "0%";
+        phasePill.textContent = "SYNCHRONIZUJ";
+        statusText.textContent = "SKANOWANIE";
+        statusDot.style.background = "var(--cyan)";
+        statusDot.style.boxShadow = "0 0 11px rgba(84, 216, 233, .4)";
+        startButton.disabled = true;
+        startButton.textContent = "W TRAKCIE";
+        animationFrame = window.requestAnimationFrame(animate);
+      }
+
+      document.addEventListener("keydown", (event) => {
+        const index = keyMap[event.key.toLowerCase()];
+        if (index === undefined || event.repeat) return;
+        event.preventDefault();
+        hitSignal(index);
+      });
+
+      signals.forEach((signal, index) => signal.button.addEventListener("click", () => hitSignal(index)));
+      startButton.addEventListener("click", startGame);
+    })();
+  </script>
+</body>
+</html>

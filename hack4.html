@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hack 4 — Rotary Cipher</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --orange: #f5b64e;
+      --danger: #ff886e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    button, a { font: inherit; }
+    .app { width: min(100%, 1120px); margin: 0 auto; }
+    .topbar { display: flex; align-items: center; gap: 14px; padding: 5px 0 17px; border-bottom: 1px solid #284149; }
+    .brand-mark { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid #23616a; border-radius: 14px; background: #10272d; color: var(--cyan); font-size: 22px; }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .timer { margin-left: auto; text-align: right; }
+    .eyebrow, .status, .meta, .rotor-name, .sequence-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow { color: #788a91; font-size: 9px; font-weight: 700; }
+    .time { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #40cda9, #51d9eb); transition: width .1s linear; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; margin: 17px 0 15px; padding: 10px 13px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; color: #819298; font-size: 9px; }
+    .meta strong { color: #c9d6d8; font-weight: 700; }
+    .meta .online { margin-left: auto; color: var(--cyan); }
+    .instruction { margin: 0 0 16px; color: #9cabb0; font-size: 12px; line-height: 1.6; }
+    .instruction::before { content: "›"; margin-right: 9px; color: var(--cyan); font-weight: 900; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, .9fr); gap: 15px; align-items: stretch; }
+    .panel { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 15px; background: rgba(17, 29, 35, .9); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .panel-header h1, .panel-header h2 { margin: 3px 0 0; font-size: 13px; letter-spacing: .06em; }
+    .panel-header h2 { font-size: 12px; }
+    .pill { padding: 6px 9px; border: 1px solid #29515a; border-radius: 6px; background: #10252b; color: #70d9e4; font-size: 9px; font-weight: 750; white-space: nowrap; }
+
+    .rotor-board {
+      display: grid;
+      min-height: 395px;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid #1a2a30;
+      border-radius: 12px;
+      background: radial-gradient(circle, rgba(42, 104, 111, .14), transparent 56%), #0b1419;
+    }
+
+    .rotor-array { position: relative; width: min(100%, 390px); aspect-ratio: 1; cursor: grab; touch-action: none; user-select: none; }
+    .rotor-array.dragging { cursor: grabbing; }
+    .orbit {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border: 1px solid #26373e;
+      border-radius: 50%;
+      background: rgba(8, 16, 20, .14);
+      transform: translate(-50%, -50%);
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+
+    .orbit.outer { width: 92%; height: 92%; }
+    .orbit.middle { width: 70%; height: 70%; }
+    .orbit.inner { width: 48%; height: 48%; }
+    .orbit.selected { border-color: #54d8e9; box-shadow: 0 0 0 1px rgba(84, 216, 233, .26), inset 0 0 25px rgba(84, 216, 233, .06), 0 0 20px rgba(84, 216, 233, .08); }
+    .orbit.solved { border-color: rgba(75, 230, 175, .58); }
+    .orbit.target-found {
+      border-color: var(--green);
+      box-shadow: 0 0 0 1px rgba(75, 230, 175, .38), inset 0 0 24px rgba(75, 230, 175, .10), 0 0 18px rgba(75, 230, 175, .24);
+    }
+
+    .rotor {
+      position: absolute;
+      z-index: 1;
+      inset: 0;
+      border-radius: 50%;
+      --rotation: 0deg;
+      transform: rotate(var(--rotation));
+      transition: transform .18s cubic-bezier(.2, .75, .3, 1);
+      touch-action: none;
+    }
+
+    .rotor-symbol {
+      position: absolute;
+      display: grid;
+      width: 26px;
+      height: 26px;
+      place-items: center;
+      transform: translate(-50%, -50%);
+      color: #c4d2d4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      text-shadow: 0 1px 5px #000;
+    }
+
+    .rotor-symbol span { display: grid; width: 100%; height: 100%; place-items: center; border-radius: 7px; transform: rotate(calc(-1 * var(--rotation))); }
+    .rotor[data-ring="0"] .rotor-symbol { color: #80deeb; font-size: 12px; }
+    .rotor[data-ring="1"] .rotor-symbol { color: #b7c8cb; font-size: 11px; }
+    .rotor[data-ring="2"] .rotor-symbol { color: #95a9ae; font-size: 10px; }
+    .rotor.solved .rotor-symbol span { color: var(--green); }
+    .rotor-symbol.target-found span {
+      border: 1px solid rgba(75, 230, 175, .72);
+      background: rgba(75, 230, 175, .12);
+      color: var(--green);
+      box-shadow: 0 0 12px rgba(75, 230, 175, .38);
+    }
+
+    .capture-pointer {
+      position: absolute;
+      z-index: 4;
+      top: 1.8%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      border-right: 8px solid transparent;
+      border-bottom: 15px solid var(--cyan);
+      border-left: 8px solid transparent;
+      filter: drop-shadow(0 0 8px rgba(84, 216, 233, .55));
+      transform: translateX(-50%);
+    }
+
+    .hub {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      z-index: 3;
+      display: grid;
+      width: 30%;
+      aspect-ratio: 1;
+      place-content: center;
+      border: 1px solid #31545d;
+      border-radius: 50%;
+      background: radial-gradient(circle, #14262d, #0d171c);
+      box-shadow: 0 0 0 7px rgba(39, 93, 101, .09), inset 0 0 15px rgba(0, 0, 0, .55), 0 0 24px rgba(40, 185, 164, .08);
+      text-align: center;
+      transform: translate(-50%, -50%);
+    }
+
+    .hub-label { color: #758b92; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .14em; }
+    .hub-value { margin: 4px 0 2px; color: var(--cyan); font-family: ui-monospace, monospace; font-size: clamp(13px, 3vw, 23px); font-weight: 800; line-height: 1; }
+    .hub-unit { color: #71858b; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .12em; }
+
+    .rotor-selectors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .rotor-select, .control-button, .button {
+      display: inline-flex;
+      min-height: 42px;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 12px;
+      border: 1px solid #2a424a;
+      border-radius: 8px;
+      background: #111e24;
+      color: #bac9cc;
+      cursor: pointer;
+      font-size: 10px;
+      font-weight: 750;
+      text-decoration: none;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    }
+
+    .rotor-select:hover, .control-button:hover, .button:hover { border-color: #4e8290; background: #172a31; }
+    .rotor-select:active, .control-button:active { transform: scale(.98); }
+    .rotor-select:focus-visible, .control-button:focus-visible, .button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .rotor-select { flex-direction: column; gap: 2px; min-height: 48px; color: #83969b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .08em; }
+    .rotor-select strong { color: #b7c8cb; font-size: 10px; }
+    .rotor-select[aria-pressed="true"] { border-color: #4eabb8; background: #122a31; color: #84dce7; }
+    .rotor-select[aria-pressed="true"] strong { color: var(--cyan); }
+    .rotor-select.solved { border-color: #267c70; color: var(--green); }
+    .rotor-select.solved strong { color: var(--green); }
+    .rotor-select:disabled { cursor: default; opacity: .58; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 9px; }
+    .control-button span { color: var(--cyan); font-size: 14px; }
+    .control-button:disabled { cursor: not-allowed; opacity: .48; }
+    .control-hint { margin: 9px 0 0; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .08em; text-align: center; }
+
+    .clue-list { display: grid; gap: 8px; }
+    .clue-card {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) 48px;
+      align-items: center;
+      gap: 9px;
+      min-height: 78px;
+      padding: 10px;
+      border: 1px solid #1d2b31;
+      border-radius: 9px;
+      background: #0e171c;
+      transition: border-color .16s ease, background .16s ease;
+    }
+
+    .clue-card.active { border-color: #367986; background: #102027; }
+    .clue-card.solved { border-color: rgba(58, 196, 146, .5); background: rgba(18, 57, 47, .4); }
+    .clue-index { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #29444c; border-radius: 7px; color: var(--cyan); font-family: ui-monospace, monospace; font-size: 10px; font-weight: 800; }
+    .clue-copy { min-width: 0; }
+    .clue-name { color: #73878d; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .1em; text-transform: uppercase; }
+    .clue-math { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: #d3e1e3; font-family: ui-monospace, monospace; font-size: 15px; font-weight: 800; }
+    .clue-base { color: #dce8e9; }
+    .clue-shift { color: var(--cyan); font-size: 12px; }
+    .clue-result { margin-left: auto; color: #72868c; font-size: 9px; }
+    .clue-card.solved .clue-result { color: var(--green); }
+    .clue-action { color: #73878d; font-family: ui-monospace, monospace; font-size: 7px; text-align: center; }
+    .clue-action strong { display: block; margin-top: 4px; color: var(--orange); font-size: 15px; }
+
+    .sequence { margin-top: 11px; padding: 11px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; }
+    .sequence-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
+    .sequence-label { font-size: 8px; }
+    .sequence-symbols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
+    .sequence-symbol { display: grid; min-height: 42px; place-items: center; border: 1px solid #243b42; border-radius: 7px; background: #111f25; color: #73878d; font-family: ui-monospace, monospace; font-size: 16px; font-weight: 850; }
+    .sequence-symbol.done { border-color: #267c70; background: #12392f; color: var(--green); }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 9px; }
+    .stat { padding: 9px 6px; border: 1px solid #1d2b31; border-radius: 7px; background: #0e171c; text-align: center; }
+    .stat-label { color: #71848b; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .08em; text-transform: uppercase; }
+    .stat-value { display: block; margin-top: 5px; color: #d1dfe1; font-family: ui-monospace, monospace; font-size: 15px; font-weight: 800; }
+    .example { margin-top: 9px; padding: 11px; border: 1px solid #57452b; border-radius: 8px; background: rgba(79, 57, 24, .2); color: #a9afb0; font-size: 10px; line-height: 1.55; }
+    .example strong { color: var(--orange); font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: .08em; }
+    .example p { margin: 6px 0 0; }
+
+    .bottom { display: flex; align-items: center; gap: 10px; min-height: 68px; margin-top: 15px; padding: 10px 2px; border-top: 1px solid #22343b; }
+    .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #2a5966; box-shadow: 0 0 11px rgba(84, 216, 233, .25); }
+    .status { color: #75868c; font-size: 9px; }
+    .status strong { color: var(--cyan); font-size: 10px; }
+    .round-status { margin-left: 8px; color: #c4d2d4; font-family: ui-monospace, monospace; font-size: 10px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .button { min-height: 39px; padding: 0 15px; font-size: 11px; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+    .button:disabled { cursor: default; opacity: .55; }
+
+    @media (max-width: 760px) {
+      body { padding: 14px; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .rotor-board { min-height: 0; }
+      .rotor-array { width: min(100%, 390px); }
+    }
+
+    @media (max-width: 420px) {
+      body { padding: 10px; }
+      .panel { padding: 13px 10px; }
+      .meta { gap: 8px; font-size: 8px; }
+      .meta .online { margin-left: 0; }
+      .rotor-symbol { width: 22px; height: 22px; font-size: 9px; }
+      .rotor[data-ring="0"] .rotor-symbol { font-size: 10px; }
+      .bottom { flex-wrap: wrap; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">◎</div>
+      <div>
+        <div class="brand-name">ROTARY CIPHER</div>
+        <div class="brand-subtitle">Rozszyfruj przesunięcia i ustaw trzy pierścienie dekodera</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer" aria-live="off">40.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję do hacka 4" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Hack 4 — krok po kroku</h2>
+          <ol>
+            <li>Naciśnij <strong>ROZPOCZNIJ</strong>. Po prawej stronie znajdziesz wskazówkę dla każdego pierścienia.</li>
+            <li>Wskazówka podaje symbol bazowy, kierunek strzałki i liczbę kroków. Od symbolu bazowego policz tyle miejsc po symbolach pierścienia, ile wskazuje liczba, zgodnie ze strzałką.</li>
+            <li>Wybierz pierścień przyciskiem 1–3 lub klikając jego nazwę. Obracaj go strzałkami, przyciskami LEWO/PRAWO albo przeciągając pierścień, aż obliczony symbol znajdzie się pod górnym znacznikiem.</li>
+            <li>Naciśnij <strong>SPRAWDŹ SYMBOL</strong> albo Enter. Po poprawnym wyniku przejdź do następnego pierścienia.</li>
+          </ol>
+          <p>Każdy pierścień sprawdzasz osobno. Zielone podświetlenie oznacza właściwy symbol.</p>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress"></div></div>
+
+    <div class="meta">
+      <span>SESJA <strong id="session-code">RC-0000</strong></span>
+      <span>ZGODNOŚĆ <strong id="match-meta">0/3</strong></span>
+      <span>RUCHY <strong id="moves-meta">0</strong></span>
+      <span class="online">● MODUŁ SZYFRUJĄCY ONLINE</span>
+    </div>
+    <p class="instruction">Dla każdego pierścienia znajdź symbol bazowy, przesuń się o podaną liczbę pól i ustaw wynik pod górnym znacznikiem.</p>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="rotor-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Mechanizm deszyfrujący</div>
+            <h1 id="rotor-title">TRIPLE ROTOR ARRAY</h1>
+          </div>
+          <span class="pill" id="active-pill">PIERŚCIEŃ 1</span>
+        </div>
+
+        <div class="rotor-board">
+          <div class="rotor-array" id="rotor-array" aria-label="Trzy obrotowe pierścienie szyfrujące">
+            <div class="orbit outer selected" data-orbit="0" aria-hidden="true"></div>
+            <div class="orbit middle" data-orbit="1" aria-hidden="true"></div>
+            <div class="orbit inner" data-orbit="2" aria-hidden="true"></div>
+            <div class="capture-pointer" aria-hidden="true"></div>
+            <div class="rotor" data-ring="0" id="rotor-0" aria-label="Pierścień zewnętrzny"></div>
+            <div class="rotor" data-ring="1" id="rotor-1" aria-label="Pierścień środkowy"></div>
+            <div class="rotor" data-ring="2" id="rotor-2" aria-label="Pierścień wewnętrzny"></div>
+            <div class="hub">
+              <span class="hub-label">CAPTURE</span>
+              <strong class="hub-value" id="captured-symbol">—</strong>
+              <span class="hub-unit">WYNIK</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rotor-selectors" aria-label="Wybór pierścienia">
+          <button class="rotor-select" data-select="0" type="button" aria-pressed="true"><strong>01</strong> ZEWNĘTRZNY</button>
+          <button class="rotor-select" data-select="1" type="button" aria-pressed="false"><strong>02</strong> ŚRODKOWY</button>
+          <button class="rotor-select" data-select="2" type="button" aria-pressed="false"><strong>03</strong> WEWNĘTRZNY</button>
+        </div>
+        <div class="controls" aria-label="Sterowanie pierścieniem">
+          <button class="control-button" id="left-button" type="button" aria-label="Obróć wybrany pierścień w lewo"><span>←</span> LEWO</button>
+          <button class="control-button" id="right-button" type="button" aria-label="Obróć wybrany pierścień w prawo">PRAWO <span>→</span></button>
+          <button class="control-button" id="verify-button" type="button" aria-label="Sprawdź symbol pod znacznikiem">SPRAWDŹ SYMBOL <span>↵</span></button>
+          <span class="control-hint">PRZECIĄGNIJ PIERŚCIEŃ LUB UŻYJ STRZAŁEK · 1–3: WYBÓR · ENTER: SPRAWDŹ</span>
+        </div>
+      </section>
+
+      <aside class="panel" aria-labelledby="clues-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Klucz przesunięcia</div>
+            <h2 id="clues-title">DECODE MATRIX</h2>
+          </div>
+          <span aria-hidden="true" style="color:#4295a0">◜</span>
+        </div>
+
+        <div class="clue-list" id="clue-list" aria-label="Instrukcje dla pierścieni"></div>
+
+        <div class="sequence">
+          <div class="sequence-head">
+            <span class="sequence-label">Capture receipt</span>
+            <strong id="receipt-count">0/3</strong>
+          </div>
+          <div class="sequence-symbols" id="receipt" aria-label="Zatwierdzone symbole"></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><span class="stat-label">Ruchy</span><strong class="stat-value" id="moves-stat">0</strong></div>
+          <div class="stat"><span class="stat-label">Pozostało</span><strong class="stat-value" id="remaining-stat">3</strong></div>
+          <div class="stat"><span class="stat-label">Błędy</span><strong class="stat-value" id="errors-stat">0/3</strong></div>
+        </div>
+
+        <div class="example">
+          <strong>ⓘ JAK ODCZYTAĆ KLUCZ</strong>
+          <p>Znajdź symbol bazowy na odpowiednim pierścieniu. Wykonaj wskazane przesunięcie po symbolach i ustaw otrzymany wynik pod górnym znacznikiem. Potem sprawdź symbol.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text" role="status" aria-live="polite">GOTOWY DO STARTU</strong></span>
+      <span class="round-status" id="round-status">[0/3]</span>
+      <div class="actions">
+        <button class="button primary" id="start-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">WRÓĆ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const durationMs = 40000;
+      const maxErrors = 3;
+      const ringDefinitions = [
+        { name: "Pierścień zewnętrzny", shortName: "ZEWNĘTRZNY", symbols: [..."R7D3K8YBZTF4"], radius: 42, orbit: "outer" },
+        { name: "Pierścień środkowy", shortName: "ŚRODKOWY", symbols: [..."7A3C9E6ZRN"], radius: 31, orbit: "middle" },
+        { name: "Pierścień wewnętrzny", shortName: "WEWNĘTRZNY", symbols: [..."5H0T1NCP"], radius: 20, orbit: "inner" }
+      ];
+      const timerElement = document.getElementById("timer");
+      const progress = document.getElementById("progress");
+      const statusText = document.getElementById("status-text");
+      const statusDot = document.getElementById("status-dot");
+      const startButton = document.getElementById("start-button");
+      const activePill = document.getElementById("active-pill");
+      const capturedSymbol = document.getElementById("captured-symbol");
+      const verifyButton = document.getElementById("verify-button");
+      const leftButton = document.getElementById("left-button");
+      const rightButton = document.getElementById("right-button");
+      const clueList = document.getElementById("clue-list");
+      const receipt = document.getElementById("receipt");
+      const selectors = [...document.querySelectorAll(".rotor-select")];
+      const rotors = ringDefinitions.map((_, index) => document.getElementById(`rotor-${index}`));
+      const orbits = [...document.querySelectorAll(".orbit")];
+      const modulo = (value, divisor) => ((value % divisor) + divisor) % divisor;
+
+      let puzzle = [];
+      let selectedRing = 0;
+      let solved = 0;
+      let errors = 0;
+      let moves = 0;
+      let phase = "ready";
+      let startedAt = 0;
+      let timerInterval = null;
+      let dragState = null;
+
+      function randomInteger(max) {
+        return Math.floor(Math.random() * max);
+      }
+
+      function makePuzzle() {
+        return ringDefinitions.map((ring) => {
+          const baseIndex = randomInteger(ring.symbols.length);
+          const direction = Math.random() < 0.5 ? -1 : 1;
+          const shift = randomInteger(ring.symbols.length - 1) + 1;
+          return {
+            ...ring,
+            baseIndex,
+            direction,
+            shift,
+            targetIndex: modulo(baseIndex - direction * shift, ring.symbols.length),
+            rotation: 0,
+            solved: false
+          };
+        });
+      }
+
+      function renderRotors() {
+        puzzle.forEach((ring, ringIndex) => {
+          const rotor = rotors[ringIndex];
+          rotor.replaceChildren();
+          rotor.classList.toggle("solved", ring.solved);
+          rotor.style.setProperty("--rotation", `${ring.rotation * (360 / ring.symbols.length)}deg`);
+          ring.symbols.forEach((symbol, symbolIndex) => {
+            const angle = (symbolIndex * 2 * Math.PI) / ring.symbols.length;
+            const label = document.createElement("span");
+            label.className = "rotor-symbol";
+            label.dataset.symbolIndex = String(symbolIndex);
+            label.style.left = `${50 + ring.radius * Math.sin(angle)}%`;
+            label.style.top = `${50 - ring.radius * Math.cos(angle)}%`;
+            const glyph = document.createElement("span");
+            glyph.textContent = symbol;
+            label.append(glyph);
+            rotor.append(label);
+          });
+        });
+        updateCapturedSymbol();
+      }
+
+      function renderClues() {
+        clueList.replaceChildren();
+        receipt.replaceChildren();
+        puzzle.forEach((ring, index) => {
+          const card = document.createElement("div");
+          card.className = "clue-card";
+          card.dataset.clue = String(index);
+          const indexLabel = document.createElement("span");
+          indexLabel.className = "clue-index";
+          indexLabel.textContent = String(index + 1).padStart(2, "0");
+          const copy = document.createElement("div");
+          copy.className = "clue-copy";
+          const name = document.createElement("div");
+          name.className = "clue-name";
+          name.textContent = ring.shortName;
+          const math = document.createElement("div");
+          math.className = "clue-math";
+          const base = document.createElement("span");
+          base.className = "clue-base";
+          base.textContent = ring.symbols[ring.baseIndex];
+          const shift = document.createElement("span");
+          shift.className = "clue-shift";
+          shift.textContent = `${ring.direction > 0 ? "↻" : "↺"} ${ring.shift}`;
+          const result = document.createElement("span");
+          result.className = "clue-result";
+          result.textContent = "WYNIK ?";
+          math.append(base, shift, result);
+          copy.append(name, math);
+          const action = document.createElement("span");
+          action.className = "clue-action";
+          action.textContent = "STATUS";
+          const actionValue = document.createElement("strong");
+          actionValue.textContent = "?";
+          action.append(actionValue);
+          card.append(indexLabel, copy, action);
+          clueList.append(card);
+
+          const slot = document.createElement("span");
+          slot.className = "sequence-symbol";
+          slot.dataset.receipt = String(index);
+          slot.textContent = "—";
+          receipt.append(slot);
+        });
+        updateClues();
+      }
+
+      function updateClues() {
+        puzzle.forEach((ring, index) => {
+          const card = clueList.querySelector(`[data-clue="${index}"]`);
+          card.classList.toggle("active", phase === "active" && index === selectedRing);
+          card.classList.toggle("solved", ring.solved);
+          const result = card.querySelector(".clue-result");
+          const actionValue = card.querySelector(".clue-action strong");
+          result.textContent = ring.solved ? `WYNIK ${ring.symbols[ring.targetIndex]}` : "WYNIK ?";
+          actionValue.textContent = ring.solved ? "✓" : phase === "active" && index === selectedRing ? "◌" : "?";
+          actionValue.style.color = ring.solved ? "var(--green)" : "";
+          const receiptSlot = receipt.querySelector(`[data-receipt="${index}"]`);
+          receiptSlot.textContent = ring.solved ? ring.symbols[ring.targetIndex] : "—";
+          receiptSlot.classList.toggle("done", ring.solved);
+          selectors[index].classList.toggle("solved", ring.solved);
+          selectors[index].setAttribute("aria-pressed", String(selectedRing === index));
+          selectors[index].disabled = phase !== "active" || ring.solved;
+          orbits[index].classList.toggle("selected", selectedRing === index && phase === "active");
+          orbits[index].classList.toggle("solved", ring.solved);
+        });
+        activePill.textContent = phase === "active" ? `PIERŚCIEŃ ${selectedRing + 1}` : phase === "won" ? "SZYFR ZŁAMANY" : phase === "failed" ? "PRÓBA ZAKOŃCZONA" : "PIERŚCIEŃ 1";
+        document.getElementById("match-meta").textContent = `${solved}/3`;
+        document.getElementById("receipt-count").textContent = `${solved}/3`;
+        document.getElementById("round-status").textContent = `[${solved}/3]`;
+        document.getElementById("remaining-stat").textContent = String(3 - solved);
+        document.getElementById("errors-stat").textContent = `${errors}/${maxErrors}`;
+        document.getElementById("moves-meta").textContent = String(moves);
+        document.getElementById("moves-stat").textContent = String(moves);
+        verifyButton.disabled = phase !== "active";
+        leftButton.disabled = phase !== "active" || puzzle[selectedRing]?.solved;
+        rightButton.disabled = phase !== "active" || puzzle[selectedRing]?.solved;
+        updateCapturedSymbol();
+      }
+
+      function updateCapturedSymbol() {
+        const ring = puzzle[selectedRing];
+        if (!ring) {
+          capturedSymbol.textContent = "—";
+          rotors.forEach((rotor) => rotor.classList.remove("target-found"));
+          orbits.forEach((orbit) => orbit.classList.remove("target-found"));
+          return;
+        }
+        const topIndex = modulo(-ring.rotation, ring.symbols.length);
+        capturedSymbol.textContent = ring.symbols[topIndex];
+        capturedSymbol.style.color = ring.solved ? "var(--green)" : "var(--cyan)";
+        const found = phase === "active" && !ring.solved && topIndex === ring.targetIndex;
+        rotors.forEach((rotor, index) => {
+          rotor.querySelectorAll(".rotor-symbol").forEach((label) => {
+            label.classList.toggle("target-found", index === selectedRing && found &&
+              Number(label.dataset.symbolIndex) === topIndex);
+          });
+        });
+        orbits.forEach((orbit, index) => orbit.classList.toggle("target-found", index === selectedRing && found));
+      }
+
+      function selectRing(index) {
+        if (phase !== "active" || !puzzle[index] || puzzle[index].solved) return;
+        selectedRing = index;
+        updateClues();
+      }
+
+      function rotate(direction) {
+        if (phase !== "active") return;
+        const ring = puzzle[selectedRing];
+        if (!ring || ring.solved) return;
+        ring.rotation = modulo(ring.rotation + direction, ring.symbols.length);
+        moves++;
+        renderRotors();
+        updateClues();
+      }
+
+      function getPointerAngle(event) {
+        const bounds = document.getElementById("rotor-array").getBoundingClientRect();
+        const centerX = bounds.left + bounds.width / 2;
+        const centerY = bounds.top + bounds.height / 2;
+        return Math.atan2(event.clientY - centerY, event.clientX - centerX) * (180 / Math.PI);
+      }
+
+      function handlePointerDown(event) {
+        if (phase !== "active" || event.button !== 0 || event.target.closest(".hub, .capture-pointer")) return;
+        const board = document.getElementById("rotor-array");
+        const bounds = board.getBoundingClientRect();
+        const centerX = bounds.left + bounds.width / 2;
+        const centerY = bounds.top + bounds.height / 2;
+        const radius = Math.hypot(event.clientX - centerX, event.clientY - centerY) / (bounds.width / 2);
+        const ringIndex = ringDefinitions.reduce((closest, ring, index) =>
+          Math.abs(ring.radius / 50 - radius) < Math.abs(ringDefinitions[closest].radius / 50 - radius) ? index : closest, 0);
+        if (puzzle[ringIndex].solved) return;
+
+        selectRing(ringIndex);
+        dragState = { pointerId: event.pointerId, ringIndex, angle: getPointerAngle(event), accumulatedAngle: 0 };
+        board.classList.add("dragging");
+        board.setPointerCapture(event.pointerId);
+        event.preventDefault();
+      }
+
+      function handlePointerMove(event) {
+        if (!dragState || dragState.pointerId !== event.pointerId || phase !== "active") return;
+        const angle = getPointerAngle(event);
+        const delta = modulo(angle - dragState.angle + 180, 360) - 180;
+        dragState.angle = angle;
+        dragState.accumulatedAngle += delta;
+        const stepAngle = 360 / puzzle[dragState.ringIndex].symbols.length;
+        const steps = Math.sign(dragState.accumulatedAngle) * Math.floor((Math.abs(dragState.accumulatedAngle) + 0.5) / stepAngle);
+        if (steps === 0) return;
+
+        puzzle[dragState.ringIndex].rotation = modulo(puzzle[dragState.ringIndex].rotation + steps, puzzle[dragState.ringIndex].symbols.length);
+        dragState.accumulatedAngle -= steps * stepAngle;
+        moves += Math.abs(steps);
+        renderRotors();
+        updateClues();
+      }
+
+      function handlePointerUp(event) {
+        if (!dragState || dragState.pointerId !== event.pointerId) return;
+        dragState = null;
+        document.getElementById("rotor-array").classList.remove("dragging");
+      }
+
+      function updateTimer() {
+        if (phase !== "active") return;
+        const remainingMs = Math.max(0, durationMs - (performance.now() - startedAt));
+        timerElement.textContent = (remainingMs / 1000).toFixed(1);
+        progress.style.width = `${((durationMs - remainingMs) / durationMs) * 100}%`;
+        if (remainingMs <= 0) finishGame(false, "Czas minął. Rozpocznij nową próbę.");
+      }
+
+      function startTimer() {
+        clearInterval(timerInterval);
+        startedAt = performance.now();
+        timerElement.textContent = (durationMs / 1000).toFixed(1);
+        progress.style.width = "0%";
+        timerInterval = window.setInterval(updateTimer, 100);
+      }
+
+      function stopTimer() {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+
+      function setStatus(message, color) {
+        statusText.textContent = message;
+        statusText.style.color = color;
+        statusDot.style.background = color;
+        statusDot.style.boxShadow = `0 0 11px ${color}`;
+      }
+
+      function finishGame(won, message) {
+        if (phase === "won" || phase === "failed") return;
+        phase = won ? "won" : "failed";
+        stopTimer();
+        if (won) {
+          timerElement.textContent = `${Math.max(0, (durationMs - (performance.now() - startedAt)) / 1000).toFixed(1)}`;
+          progress.style.width = "100%";
+          setStatus("SZYFR ZŁAMANY — HACK ZALICZONY", "var(--green)");
+          window.showGameResult(true, "", performance.now() - startedAt);
+        } else {
+          setStatus(message, "var(--danger)");
+          window.showGameResult(false, message, 0);
+        }
+        startButton.disabled = false;
+        startButton.textContent = "ZAGRAJ PONOWNIE";
+        updateClues();
+      }
+
+      function verifySymbol() {
+        if (phase !== "active") return;
+        const ring = puzzle[selectedRing];
+        const topIndex = modulo(-ring.rotation, ring.symbols.length);
+        if (topIndex !== ring.targetIndex) {
+          errors++;
+          document.getElementById("errors-stat").textContent = `${errors}/${maxErrors}`;
+          setStatus(`BŁĘDNY SYMBOL — POZOSTAŁE BŁĘDY: ${maxErrors - errors}`, "var(--orange)");
+          if (errors >= maxErrors) finishGame(false, "ZA DUŻO BŁĘDÓW — HACK ZAKOŃCZONY");
+          return;
+        }
+
+        ring.solved = true;
+        solved++;
+        setStatus(`PIERŚCIEŃ ${selectedRing + 1} ZGODNY`, "var(--green)");
+        if (solved === puzzle.length) {
+          finishGame(true);
+          return;
+        }
+        const nextRing = puzzle.findIndex((candidate) => !candidate.solved);
+        selectedRing = nextRing;
+        updateClues();
+      }
+
+      function startGame() {
+        puzzle = makePuzzle();
+        selectedRing = 0;
+        solved = 0;
+        errors = 0;
+        moves = 0;
+        phase = "active";
+        startButton.disabled = true;
+        startButton.textContent = "W TRAKCIE";
+        document.getElementById("session-code").textContent = `RC-${randomInteger(0x10000).toString(16).padStart(4, "0").toUpperCase()}`;
+        setStatus("KALIBRACJA", "var(--cyan)");
+        renderRotors();
+        renderClues();
+        updateClues();
+        startTimer();
+      }
+
+      function handleKeydown(event) {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          rotate(-1);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          rotate(1);
+        } else if (/^[1-3]$/.test(event.key)) {
+          event.preventDefault();
+          selectRing(Number(event.key) - 1);
+        } else if (event.key === "Enter" && phase === "active") {
+          event.preventDefault();
+          verifySymbol();
+        }
+      }
+
+      document.addEventListener("keydown", handleKeydown);
+      selectors.forEach((button) => button.addEventListener("click", () => selectRing(Number(button.dataset.select))));
+      leftButton.addEventListener("click", () => rotate(-1));
+      rightButton.addEventListener("click", () => rotate(1));
+      verifyButton.addEventListener("click", verifySymbol);
+      startButton.addEventListener("click", startGame);
+      const rotorArray = document.getElementById("rotor-array");
+      rotorArray.addEventListener("pointerdown", handlePointerDown);
+      rotorArray.addEventListener("pointermove", handlePointerMove);
+      rotorArray.addEventListener("pointerup", handlePointerUp);
+      rotorArray.addEventListener("pointercancel", handlePointerUp);
+
+      puzzle = makePuzzle();
+      renderRotors();
+      renderClues();
+      updateClues();
+      startButton.disabled = false;
+    })();
+  </script>
+</body>
+</html>

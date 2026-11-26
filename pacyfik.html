@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Pacyfik — Data Corruption</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --danger: #ff526d;
+    }
+
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; padding: 14px; background: radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .14), transparent 58%), #0a1116; }
+    button, a { font: inherit; }
+    .app { width: min(100%, 1120px); margin: 0 auto; }
+    .mono, .eyebrow, .status, .meta, .block-meta, .log, .key-hint { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; }
+    .topbar { display: flex; align-items: center; gap: 12px; padding: 3px 0 12px; border-bottom: 1px solid #284149; }
+    .brand-mark { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border: 1px solid #23616a; border-radius: 12px; background: #10272d; color: var(--cyan); font-size: 19px; }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .eyebrow { color: #71858b; font-size: 8px; font-weight: 700; }
+    .timer { margin-left: auto; text-align: right; }
+    .time { color: var(--cyan); font: 750 24px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .time.low { color: var(--danger); }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, var(--danger), #eb4264); transition: width .1s linear; }
+    .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 11px 0 8px; padding: 9px 11px; border: 1px solid #1d2b31; border-radius: 8px; background: #0e171c; color: #71858b; font-size: 8px; }
+    .meta > span:not(:last-child) { padding-right: 12px; border-right: 1px solid #25353b; }
+    .meta strong { margin-left: 4px; color: #c9d6d8; font-weight: 750; }
+    .meta .online { margin-left: auto; color: var(--green); }
+    .meta .online strong { color: var(--green); }
+    .instruction { margin: 0 0 11px; color: #9cabb0; font: 700 10px ui-monospace, monospace; letter-spacing: .015em; }
+    .instruction::before { content: "›"; margin-right: 8px; color: var(--cyan); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, .92fr); gap: 12px; }
+    .panel { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 11px; background: rgba(17, 29, 35, .9); }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .panel-head h1, .panel-head h2 { margin: 3px 0 0; font-size: 12px; letter-spacing: .07em; }
+    .critical { color: var(--green); font: 800 10px ui-monospace, monospace; text-align: right; }
+    .critical.low { color: var(--danger); }
+    .critical small { display: block; margin-top: 4px; color: #65777e; font-size: 6px; font-weight: 500; }
+    .map { display: grid; min-height: 390px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(68px, auto)); gap: 8px; padding: 16px; border: 1px solid #1c3038; border-radius: 9px; background:
+      linear-gradient(rgba(84, 216, 233, .025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(84, 216, 233, .025) 1px, transparent 1px),
+      #091217;
+      background-size: 22px 22px; }
+    .block { position: relative; display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 8px; padding: 8px 9px; border: 1px solid #28505d; border-radius: 7px; background: linear-gradient(145deg, #14252d, #101b21); color: #bcc9cb; cursor: pointer; text-align: left; transition: border-color .12s, background .12s, box-shadow .12s, opacity .12s; }
+    .block:hover:not(:disabled) { border-color: #3d8997; background: #162a32; }
+    .block.selected { border-color: #e1e9e9; box-shadow: 0 0 0 1px rgba(238, 245, 245, .5); }
+    .block.purged { border-color: #24755f; background: linear-gradient(145deg, #11352e, #102720); color: var(--green); }
+    .block.false-positive { border-color: #8e3f52; }
+    .block:disabled { cursor: default; opacity: .48; }
+    .block-meta { display: flex; align-items: center; justify-content: space-between; gap: 5px; color: #71858b; font-size: 7px; }
+    .block-number { display: grid; min-width: 15px; height: 15px; place-items: center; border: 1px solid #2c4c56; border-radius: 3px; color: var(--cyan); font-size: 7px; }
+    .block-bytes { overflow: hidden; color: #c8d3d5; font: 750 clamp(9px, 1.3vw, 13px) ui-monospace, monospace; letter-spacing: .045em; white-space: nowrap; }
+    .block-state { min-height: 8px; color: #667b81; font: 6px ui-monospace, monospace; letter-spacing: .08em; }
+    .map-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+    .key-hint { color: #71858b; font-size: 7px; }
+    kbd { display: inline-grid; min-width: 21px; height: 20px; margin-right: 3px; place-items: center; border: 1px solid #2b444d; border-radius: 4px; background: #112128; color: #9bb9c0; font: 700 8px ui-monospace, monospace; }
+    .scan-button, .button { display: inline-flex; min-height: 35px; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 1px solid #34778a; border-radius: 7px; background: #112a33; color: var(--cyan); cursor: pointer; font-size: 9px; font-weight: 800; letter-spacing: .07em; text-decoration: none; transition: background .15s, border-color .15s, transform .15s; }
+    .scan-button:hover:not(:disabled), .button:hover { border-color: var(--cyan); background: #173740; }
+    .scan-button:active:not(:disabled), .button:active { transform: scale(.98); }
+    .scan-button:disabled { cursor: default; opacity: .45; }
+    .scan-count { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 4px; background: #214755; color: var(--cyan); font: 800 9px ui-monospace, monospace; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+
+    .signature { padding: 12px; border: 1px solid #28515d; border-radius: 8px; background: linear-gradient(145deg, #142832, #102027); }
+    .signature-label { color: var(--cyan); font: 800 8px ui-monospace, monospace; letter-spacing: .1em; }
+    .signature-bytes { margin-top: 8px; color: #e0e9ea; font: 800 17px ui-monospace, monospace; letter-spacing: .08em; }
+    .signature-description { margin: 7px 0 0; color: #9babb0; font-size: 9px; line-height: 1.45; }
+    .examples { display: grid; gap: 0; margin-top: 8px; padding: 4px 10px; border: 1px solid #1d3037; border-radius: 8px; background: #0e171c; }
+    .example-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 27px; color: #687d83; font: 7px ui-monospace, monospace; letter-spacing: .08em; }
+    .example-row + .example-row { border-top: 1px solid #1c2a30; }
+    .example-row strong { color: var(--green); font-size: 9px; letter-spacing: .04em; }
+    .example-row.damaged strong { color: var(--danger); }
+    .readout { margin-top: 8px; padding: 9px 10px; border: 1px solid #1d3037; border-radius: 8px; background: #0e171c; }
+    .readout-head { display: flex; justify-content: space-between; gap: 8px; color: #71848b; font: 7px ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+    .readout-head strong { color: #b7c8cb; font-size: 9px; }
+    .health-bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; }
+    .health-segment { height: 4px; border-radius: 3px; background: #25333a; }
+    .health-segment.active { background: var(--green); box-shadow: 0 0 6px rgba(75, 230, 175, .2); }
+    .health-bars.low .health-segment.active { background: var(--danger); box-shadow: 0 0 6px rgba(255, 82, 109, .2); }
+    .round-dots { display: flex; gap: 5px; margin-top: 7px; }
+    .round-dot { width: 7px; height: 7px; border-radius: 50%; background: #29373d; }
+    .round-dot.done { background: var(--green); box-shadow: 0 0 7px rgba(75, 230, 175, .4); }
+    .round-dot.current { background: var(--cyan); box-shadow: 0 0 7px rgba(84, 216, 233, .45); }
+    .log { display: grid; gap: 4px; min-height: 104px; max-height: 132px; overflow: hidden; margin-top: 8px; padding: 9px; border: 1px solid #1d3037; border-radius: 8px; background: #0b1419; color: #74878d; font-size: 7px; letter-spacing: .02em; }
+    .log-title { display: flex; justify-content: space-between; margin-bottom: 3px; color: #687c82; letter-spacing: .1em; }
+    .log-title strong { color: var(--green); }
+    .log-entry { display: grid; grid-template-columns: 35px 1fr auto; gap: 5px; align-items: baseline; }
+    .log-entry strong { color: var(--green); font-size: 7px; }
+    .log-entry.bad strong { color: var(--danger); }
+    .log-entry .log-round { color: #62777d; }
+    .bottom { display: flex; align-items: center; gap: 9px; min-height: 54px; margin-top: 11px; padding: 8px 2px; border-top: 1px solid #22343b; }
+    .status-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #2a5966; box-shadow: 0 0 10px rgba(84, 216, 233, .25); }
+    .status { color: #75868c; font-size: 8px; }
+    .status strong { color: var(--cyan); font-size: 9px; }
+    .round-status { margin-left: 4px; color: #c4d2d4; font: 9px ui-monospace, monospace; }
+    .actions { display: flex; gap: 7px; margin-left: auto; }
+    .button { min-height: 33px; border-color: #2a424a; background: #111e24; color: #bac9cc; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+    .button[hidden] { display: none; }
+
+    @media (max-width: 760px) {
+      body { padding: 11px; }
+      .layout { grid-template-columns: 1fr; }
+      .map { min-height: 330px; }
+    }
+
+    @media (max-width: 430px) {
+      .panel { padding: 10px; }
+      .meta { gap: 7px; font-size: 7px; }
+      .meta > span:not(:last-child) { padding-right: 7px; }
+      .meta .online { margin-left: 0; }
+      .map { min-height: 300px; grid-template-rows: repeat(3, minmax(60px, auto)); gap: 5px; padding: 8px; }
+      .block { gap: 5px; padding: 6px; }
+      .block-bytes { font-size: 9px; }
+      .block-meta { font-size: 6px; }
+      .map-footer { align-items: flex-start; }
+      .key-hint { max-width: 46%; line-height: 1.9; }
+      .scan-button { padding: 0 8px; font-size: 8px; }
+      .bottom { flex-wrap: wrap; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">▦</div>
+      <div>
+        <div class="brand-name">DATA CORRUPTION</div>
+        <div class="brand-subtitle">Znajduj proste błędy i oczyszczaj uszkodzone bloki pamięci</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer" aria-live="off">60.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję do Pacyfika" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Pacyfik — krok po kroku</h2>
+          <ol>
+            <li>Kliknij <strong>ROZPOCZNIJ</strong>, a potem przeczytaj nazwę i opis aktywnej reguły oraz przykłady poprawnych i uszkodzonych danych.</li>
+            <li>Przejrzyj 12 bloków i znajdź te, które łamią regułę. W każdej rundzie są trzy uszkodzone bloki.</li>
+            <li>Kliknij podejrzany blok albo wybierz go klawiszem pokazanym pod planszą.</li>
+            <li>Naciśnij <strong>SKANUJ</strong> albo Enter, aby sprawdzić wybrany blok. Powtórz dla trzech uszkodzonych bloków.</li>
+            <li>Przejdź w ten sam sposób przez wszystkie trzy rundy.</li>
+          </ol>
+          <p>Zaznaczenie bloku samo go nie usuwa — zawsze zatwierdź wybór skanerem.</p>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="time-progress"></div></div>
+
+    <div class="meta">
+      <span>SESJA <strong id="session-code">DC-6610</strong></span>
+      <span>RUNDA <strong id="round-count">1/3</strong></span>
+      <span>OCZYSZCZONE <strong id="clean-count">0/3</strong></span>
+      <span class="online">● MACIERZ PAMIĘCI ONLINE</span>
+    </div>
+    <p class="instruction">W każdej rundzie obowiązuje jedna prosta zasada. Znajdź bloki, które jej nie spełniają, i skanuj tylko je.</p>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="map-title">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Macierz pamięci</div>
+            <h1 id="map-title">CORRUPTION MAP</h1>
+          </div>
+          <div class="critical" id="critical-state">CRITICAL<small>BUS STATUS</small></div>
+        </div>
+        <div class="map" id="block-map" role="group" aria-label="Bloki pamięci"></div>
+        <div class="map-footer">
+          <div class="key-hint"><kbd>1–9</kbd><kbd>Q–E</kbd> wybierz blok</div>
+          <button type="button" class="scan-button" id="scan-button" disabled>⌁ &nbsp; SKANUJ ANOMALIĘ <span class="scan-count" id="anomaly-count">3</span></button>
+        </div>
+      </section>
+
+      <aside class="panel" aria-labelledby="pattern-title">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Sygnatura błędu</div>
+            <h2 id="pattern-title">ACTIVE PATTERN</h2>
+          </div>
+          <div class="eyebrow" style="color:var(--green)">● LOCKED</div>
+        </div>
+
+        <div class="signature">
+          <div class="signature-label" id="rule-name">DUPLICATE BYTE</div>
+          <div class="signature-bytes" id="pattern-bytes">A1 B7 C4 D9</div>
+          <p class="signature-description" id="rule-description">Każdy bajt musi być inny. Powtórzony bajt oznacza uszkodzenie.</p>
+        </div>
+
+        <div class="examples">
+          <div class="example-row"><span>PRAWIDŁOWY</span><strong id="correct-example">EB C7 78 A4</strong></div>
+          <div class="example-row damaged"><span>USZKODZONY</span><strong id="damaged-example">11 F6 04 11</strong></div>
+        </div>
+
+        <div class="readout">
+          <div class="readout-head"><span>Integralność systemu</span><strong id="integrity-value">100%</strong></div>
+          <div class="health-bars" id="health-bars" aria-hidden="true"></div>
+        </div>
+        <div class="readout">
+          <div class="readout-head"><span>Postęp oczyszczania</span><strong id="round-progress">0/3</strong></div>
+          <div class="round-dots" id="round-dots" aria-label="Postęp rund"></div>
+        </div>
+
+        <div class="log" id="operation-log" aria-live="polite">
+          <div class="log-title"><span>LOG OPERACJI</span><strong>LIVE</strong></div>
+          <div class="log-entry"><span>00.0s</span><span>SYSTEM ONLINE</span><strong class="log-round">READY</strong></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text" role="status" aria-live="polite">GOTOWY DO STARTU</strong></span>
+      <span class="round-status" id="round-status">[1/3]</span>
+      <div class="actions">
+        <button class="button primary" id="restart-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">ANULUJ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const durationMs = 60000;
+      const blockKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "q", "w", "e"];
+      const rules = [
+        {
+          name: "DUPLICATE BYTE",
+          description: "Każdy bajt musi być inny. Powtórzony bajt oznacza uszkodzenie.",
+          valid: (bytes) => new Set(bytes).size === bytes.length,
+          corrupt: (bytes) => { bytes[3] = bytes[0]; },
+          pattern: ["A1", "B7", "C4", "D9"],
+          correct: ["EB", "C7", "78", "A4"],
+          damaged: ["11", "F6", "04", "11"],
+        },
+        {
+          name: "ASCENDING BYTE",
+          description: "Bajty muszą rosnąć od lewej do prawej. Zła kolejność oznacza uszkodzenie.",
+          valid: (bytes) => bytes.every((value, index) => index === 0 || parseInt(value, 16) > parseInt(bytes[index - 1], 16)),
+          corrupt: (bytes) => { [bytes[1], bytes[2]] = [bytes[2], bytes[1]]; },
+          pattern: ["12", "3B", "75", "E2"],
+          correct: ["08", "36", "A4", "F1"],
+          damaged: ["19", "B0", "44", "D2"],
+        },
+        {
+          name: "EVEN BYTE",
+          description: "Każdy bajt musi być parzysty. Nieparzysta ostatnia cyfra oznacza uszkodzenie.",
+          valid: (bytes) => bytes.every((value) => parseInt(value.slice(-1), 16) % 2 === 0),
+          corrupt: (bytes) => { bytes[2] = `${bytes[2][0]}${((parseInt(bytes[2][1], 16) + 1) % 16).toString(16).toUpperCase()}`; },
+          pattern: ["20", "46", "8A", "CE"],
+          correct: ["02", "48", "A6", "EC"],
+          damaged: ["20", "46", "8B", "CE"],
+        },
+      ];
+      const mapElement = document.getElementById("block-map");
+      const timerElement = document.getElementById("timer");
+      const scanButton = document.getElementById("scan-button");
+      const restartButton = document.getElementById("restart-button");
+      const statusText = document.getElementById("status-text");
+      const statusDot = document.getElementById("status-dot");
+      const state = {
+        phase: "ready",
+        round: 0,
+        integrity: 100,
+        cleaned: 0,
+        selected: null,
+        blocks: [],
+        logs: [],
+        startedAt: 0,
+        frameId: 0,
+        lastPaint: 0,
+      };
+
+      function randomByte() {
+        return Math.floor(Math.random() * 256).toString(16).padStart(2, "0").toUpperCase();
+      }
+
+      function makeValidBytes(rule) {
+        for (let attempt = 0; attempt < 10000; attempt++) {
+          const bytes = Array.from({ length: 4 }, randomByte);
+          if (rule.valid(bytes)) return bytes;
+        }
+        throw new Error(`Nie udało się wygenerować poprawnego bloku dla reguły ${rule.name}.`);
+      }
+
+      function makeBlocks(rule) {
+        const anomalyIndices = new Set();
+        while (anomalyIndices.size < 3) anomalyIndices.add(Math.floor(Math.random() * 12));
+        return Array.from({ length: 12 }, (_, index) => {
+          const bytes = makeValidBytes(rule);
+          const anomaly = anomalyIndices.has(index);
+          if (anomaly) rule.corrupt(bytes);
+          if (rule.valid(bytes) === anomaly) {
+            throw new Error(`Nie udało się przygotować bloku ${index + 1} zgodnie z regułą ${rule.name}.`);
+          }
+          return { index, bytes, anomaly, result: null };
+        });
+      }
+
+      function setStatus(message, tone = "cyan") {
+        const color = tone === "danger" ? "var(--danger)" : tone === "green" ? "var(--green)" : tone === "warning" ? "var(--danger)" : "var(--cyan)";
+        statusText.textContent = message;
+        statusText.style.color = color;
+        statusDot.style.background = color;
+        statusDot.style.boxShadow = tone === "danger" ? "0 0 10px rgba(255, 82, 109, .45)" : tone === "green" ? "0 0 10px rgba(75, 230, 175, .4)" : "0 0 10px rgba(84, 216, 233, .35)";
+      }
+
+      function formatBytes(bytes) {
+        return bytes.join(" ");
+      }
+
+      function addLog(message, result, round = state.round + 1) {
+        const elapsed = ((performance.now() - state.startedAt) / 1000).toFixed(1);
+        state.logs.unshift({ elapsed, message, result, round });
+        state.logs = state.logs.slice(0, 6);
+      }
+
+      function renderMap() {
+        const fragment = document.createDocumentFragment();
+        state.blocks.forEach((block) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "block";
+          button.dataset.block = String(block.index);
+          button.setAttribute("aria-label", `Blok ${block.index + 1}: ${formatBytes(block.bytes)}`);
+          const meta = document.createElement("span");
+          meta.className = "block-meta";
+          const address = document.createElement("span");
+          address.textContent = `0x${Array.from({ length: 4 }, randomByte).join("")}`;
+          const key = document.createElement("span");
+          key.className = "block-number";
+          key.textContent = blockKeys[block.index].toUpperCase();
+          meta.append(address, key);
+          const bytes = document.createElement("span");
+          bytes.className = "block-bytes";
+          bytes.textContent = formatBytes(block.bytes);
+          const blockState = document.createElement("span");
+          blockState.className = "block-state";
+          blockState.textContent = "CRC ACTIVE";
+          button.append(meta, bytes, blockState);
+          button.addEventListener("click", () => selectBlock(block.index));
+          fragment.append(button);
+        });
+        mapElement.replaceChildren(fragment);
+        updateMap();
+      }
+
+      function updateMap() {
+        state.blocks.forEach((block) => {
+          const button = mapElement.querySelector(`[data-block="${block.index}"]`);
+          if (!button) return;
+          button.classList.toggle("selected", state.selected === block.index);
+          button.classList.toggle("purged", block.result === "purged");
+          button.classList.toggle("false-positive", block.result === "false-positive");
+          button.disabled = state.phase !== "active" || block.result === "purged";
+          button.querySelector(".block-state").textContent = block.result === "purged"
+            ? "PURGED"
+            : block.result === "false-positive" ? "FALSE POSITIVE" : "CRC ACTIVE";
+        });
+        scanButton.disabled = state.phase !== "active" || state.selected === null;
+        scanButton.querySelector(".scan-count").textContent = String(state.blocks.filter((block) => block.anomaly && block.result !== "purged").length);
+      }
+
+      function updateSidebar() {
+        const rule = rules[state.round];
+        document.getElementById("round-count").textContent = `${Math.min(state.round + 1, rules.length)}/${rules.length}`;
+        document.getElementById("round-status").textContent = `[${Math.min(state.round + 1, rules.length)}/${rules.length}]`;
+        document.getElementById("clean-count").textContent = `${state.cleaned}/3`;
+        document.getElementById("round-progress").textContent = `${state.cleaned}/3`;
+        document.getElementById("integrity-value").textContent = `${state.integrity}%`;
+        document.getElementById("rule-name").textContent = rule.name;
+        document.getElementById("rule-description").textContent = rule.description;
+        document.getElementById("pattern-bytes").textContent = formatBytes(rule.pattern);
+        document.getElementById("correct-example").textContent = formatBytes(rule.correct);
+        document.getElementById("damaged-example").textContent = formatBytes(rule.damaged);
+        const criticalState = document.getElementById("critical-state");
+        criticalState.classList.toggle("low", state.integrity <= 40);
+        criticalState.firstChild.textContent = state.integrity <= 40 ? "CRITICAL" : state.integrity <= 80 ? "WARNING" : "ACTIVE";
+        const healthBars = document.getElementById("health-bars");
+        healthBars.classList.toggle("low", state.integrity <= 40);
+        healthBars.replaceChildren(...Array.from({ length: 5 }, (_, index) => {
+          const segment = document.createElement("span");
+          segment.className = `health-segment${index < Math.ceil(state.integrity / 20) ? " active" : ""}`;
+          return segment;
+        }));
+        const dots = document.getElementById("round-dots");
+        dots.replaceChildren(...Array.from({ length: 3 }, (_, index) => {
+          const dot = document.createElement("span");
+          dot.className = `round-dot${index < state.cleaned ? " done" : index === state.cleaned && state.phase === "active" ? " current" : ""}`;
+          return dot;
+        }));
+        const log = document.getElementById("operation-log");
+        const title = document.createElement("div");
+        title.className = "log-title";
+        title.innerHTML = "<span>LOG OPERACJI</span><strong>LIVE</strong>";
+        const entries = state.logs.map((entry) => {
+          const row = document.createElement("div");
+          row.className = `log-entry${entry.result === "bad" ? " bad" : ""}`;
+          const time = document.createElement("span");
+          time.textContent = `${entry.elapsed}s`;
+          const message = document.createElement("span");
+          message.textContent = entry.message;
+          const result = document.createElement("strong");
+          result.textContent = entry.result === "bad" ? "FALSE POSITIVE" : entry.result === "good" ? "PURGED" : "ONLINE";
+          row.append(time, message, result);
+          return row;
+        });
+        log.replaceChildren(title, ...entries);
+      }
+
+      function updateBoard() {
+        updateMap();
+        updateSidebar();
+      }
+
+      function selectBlock(index) {
+        if (state.phase !== "active" || state.blocks[index]?.result === "purged") return;
+        state.selected = index;
+        updateMap();
+      }
+
+      function beginRound(index) {
+        state.round = index;
+        state.cleaned = 0;
+        state.selected = null;
+        state.blocks = makeBlocks(rules[index]);
+        state.startedAt = performance.now();
+        timerElement.textContent = (durationMs / 1000).toFixed(1);
+        timerElement.classList.remove("low");
+        document.getElementById("time-progress").style.width = "0%";
+        setStatus("ANALIZA");
+        renderMap();
+        updateSidebar();
+      }
+
+      function finishGame(won, message) {
+        if (state.phase !== "active") return;
+        state.phase = won ? "won" : "failed";
+        cancelAnimationFrame(state.frameId);
+        timerElement.classList.remove("low");
+        setStatus(message, won ? "green" : "danger");
+        window.showGameResult(won, won ? "" : message, won ? performance.now() - state.startedAt : 0);
+        restartButton.hidden = false;
+        updateBoard();
+      }
+
+      function scanSelected() {
+        if (state.phase !== "active" || state.selected === null) return;
+        const block = state.blocks[state.selected];
+        if (!block || block.result === "purged") return;
+        if (block.anomaly) {
+          block.result = "purged";
+          state.cleaned++;
+          addLog(formatBytes(block.bytes), "good");
+          state.selected = null;
+          setStatus("ANOMALIA USUNIĘTA", "green");
+          if (state.cleaned === 3) {
+            if (state.round === rules.length - 1) {
+              return finishGame(true, "MACIERZ OCZYSZCZONA — HACK ZALICZONY");
+            }
+            addLog(`ROUND ${state.round + 1} CLEAR`, "note");
+            updateBoard();
+            window.setTimeout(() => {
+              if (state.phase === "active") beginRound(state.round + 1);
+            }, 550);
+            return;
+          }
+        } else {
+          block.result = "false-positive";
+          state.integrity = Math.max(0, state.integrity - 20);
+          addLog(formatBytes(block.bytes), "bad");
+          return finishGame(false, "BŁĘDNY SKAN — HACK PRZERWANY");
+        }
+        updateBoard();
+      }
+
+      function gameFrame(now) {
+        if (state.phase !== "active") return;
+        const remaining = Math.max(0, durationMs - (now - state.startedAt));
+        timerElement.textContent = (remaining / 1000).toFixed(1);
+        timerElement.classList.toggle("low", remaining <= 5000);
+        document.getElementById("time-progress").style.width = `${((durationMs - remaining) / durationMs) * 100}%`;
+        if (remaining <= 0) {
+          finishGame(false, "LIMIT CZASU — MACIERZ NIEOCZYSZCZONA");
+          return;
+        }
+        if (now - state.lastPaint >= 80) {
+          updateSidebar();
+          state.lastPaint = now;
+        }
+        state.frameId = requestAnimationFrame(gameFrame);
+      }
+
+      function startGame() {
+        if (state.phase === "active") return;
+        cancelAnimationFrame(state.frameId);
+        Object.assign(state, { phase: "active", round: 0, integrity: 100, cleaned: 0, selected: null, logs: [], lastPaint: 0 });
+        restartButton.hidden = true;
+        beginRound(0);
+        addLog("SYSTEM ONLINE", "note");
+        updateSidebar();
+        state.frameId = requestAnimationFrame(gameFrame);
+      }
+
+      scanButton.addEventListener("click", scanSelected);
+      restartButton.addEventListener("click", startGame);
+      document.addEventListener("keydown", (event) => {
+        if (state.phase !== "active" || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+        const key = event.key.toLowerCase();
+        if (key === "enter" || key === " ") {
+          if (state.selected !== null) {
+            event.preventDefault();
+            scanSelected();
+          }
+          return;
+        }
+        const index = blockKeys.indexOf(key);
+        if (index >= 0) {
+          event.preventDefault();
+          selectBlock(index);
+        }
+      });
+
+      updateBoard();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hack — Wiercenie</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --orange: #f5b64e;
+      --danger: #ff886e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 14px;
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    button, a { font: inherit; }
+    .app { width: min(100%, 1120px); margin: 0 auto; }
+    .topbar { display: flex; align-items: center; gap: 14px; padding: 3px 0 12px; border-bottom: 1px solid #284149; }
+    .brand-mark { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid #23616a; border-radius: 14px; background: #10272d; color: var(--cyan); font-size: 22px; }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .eyebrow, .status, .meta, .layer-label, .meter-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .timer { margin-left: auto; text-align: right; }
+    .eyebrow { color: #788a91; font-size: 9px; font-weight: 700; }
+    .time { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .time.low { color: var(--danger); }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #40cda9, #51d9eb); transition: width .1s linear; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0 9px; padding: 9px 12px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; color: #819298; font-size: 9px; }
+    .meta strong { color: #c9d6d8; font-weight: 700; }
+    .meta .online { margin-left: auto; color: var(--green); }
+    .instruction { margin: 0 0 12px; color: #9cabb0; font-size: 11px; line-height: 1.5; }
+    .instruction::before { content: "›"; margin-right: 9px; color: var(--cyan); font-weight: 900; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(285px, .95fr); gap: 12px; }
+    .panel { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17, 29, 35, .9); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .panel-header h1, .panel-header h2 { margin: 3px 0 0; font-size: 13px; letter-spacing: .06em; }
+    .pill { padding: 6px 9px; border: 1px solid #29515a; border-radius: 6px; background: #10252b; color: #70d9e4; font-size: 9px; font-weight: 750; white-space: nowrap; }
+    .telemetry-indicator { width: 19px; height: 19px; flex: 0 0 auto; border: 2px solid #21434d; border-top-color: var(--cyan); border-radius: 50%; animation: spin 1.8s linear infinite; }
+    @keyframes spin { to { rotate: 360deg; } }
+
+    .drill-stage {
+      position: relative;
+      min-height: 240px;
+      overflow: hidden;
+      padding: 15px;
+      border: 1px solid #1c3038;
+      border-radius: 11px;
+      background:
+        linear-gradient(rgba(84, 216, 233, .025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(84, 216, 233, .025) 1px, transparent 1px),
+        radial-gradient(ellipse at 62% 55%, rgba(35, 136, 147, .08), transparent 52%),
+        #0b1419;
+      background-size: 24px 24px, 24px 24px, auto, auto;
+    }
+
+    .bore { position: absolute; top: 50%; right: 8%; left: 18%; height: 12px; border: 1px solid #21353c; border-radius: 12px; background: #080e12; transform: translateY(-50%); }
+    .bore-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #176c7c, #4be6af); box-shadow: 0 0 13px rgba(84, 216, 233, .28); transition: width .12s linear; }
+    .drill-assembly { position: absolute; z-index: 3; top: 50%; left: 7%; display: flex; align-items: center; transform: translateY(-50%); transition: left .12s linear; }
+    .bit { display: grid; width: 84px; height: 60px; flex: 0 0 auto; place-items: center; border: 1px solid #31515b; border-radius: 9px; background: linear-gradient(145deg, #20353d, #13232a); }
+    .bit-screen { position: relative; display: grid; width: 46px; height: 29px; place-items: center; border: 1px solid #14262e; border-radius: 4px; background: #091419; }
+    .bit-screen::before { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); content: ""; box-shadow: 0 0 9px var(--cyan); }
+    .bit-grip { display: grid; width: 12px; height: 34px; margin-left: 8px; border-radius: 2px; background: repeating-linear-gradient(135deg, #f3b64c 0 4px, #443721 4px 8px); }
+    .bit.drilling { animation: vibration .09s infinite alternate; }
+    .bit.drilling .bit-screen::before { background: var(--green); box-shadow: 0 0 9px var(--green); }
+    .drill-shaft { width: 50px; height: 17px; border: 1px solid #72848a; background: linear-gradient(180deg, #a5b1b2 0%, #58676c 38%, #26343a 100%); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+    .drill-tip { width: 36px; height: 26px; background: repeating-linear-gradient(135deg, #c0cbcb 0 6px, #37474d 6px 12px); clip-path: polygon(0 18%, 72% 18%, 100% 50%, 72% 82%, 0 82%); }
+    @keyframes vibration { from { translate: -1px 0; } to { translate: 1px 1px; } }
+    .strata { position: absolute; top: 10%; right: 8%; bottom: 10%; display: grid; width: 31%; gap: 5px; }
+    .stratum { position: relative; display: flex; min-height: 0; align-items: flex-start; justify-content: flex-end; gap: 5px; overflow: hidden; padding: 8px; border: 1px solid #34515a; border-radius: 6px; background: linear-gradient(90deg, #204653, #182a31); color: #b7c8cb; font-family: ui-monospace, monospace; font-size: clamp(7px, 1vw, 9px); font-weight: 750; letter-spacing: .04em; }
+    .stratum::after { position: absolute; top: 0; bottom: 0; left: 0; width: var(--layer-progress, 0%); background: rgba(84, 216, 233, .16); content: ""; transition: width .12s linear; }
+    .stratum span { z-index: 1; }
+    .stratum .material-name { margin-right: auto; }
+    .stratum.done { border-color: #267c70; background: linear-gradient(90deg, #146547, #1a694b); color: var(--green); }
+    .stratum.active { border-color: #4eabb8; background: linear-gradient(90deg, #327f99, #27343a 66%); box-shadow: inset 0 0 14px rgba(84, 216, 233, .11); }
+    .depth-readout { position: absolute; right: 12px; bottom: 10px; color: #71858b; font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: .1em; }
+    .depth-readout strong { color: var(--cyan); font-size: 13px; }
+
+    .overall-progress { margin-top: 10px; padding: 10px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; }
+    .progress-heading { display: flex; justify-content: space-between; gap: 10px; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
+    .progress-heading strong { color: var(--cyan); }
+    .bar { position: relative; height: 9px; margin-top: 8px; overflow: hidden; border: 1px solid #233a42; border-radius: 8px; background: #091116; }
+    .bar-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #27a99e, #54d8e9); transition: width .12s linear; }
+    .layers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 7px; }
+    .layer-step { display: grid; min-height: 38px; align-content: center; gap: 3px; padding: 5px; border: 1px solid #1d3037; border-radius: 7px; background: #0d171c; color: #667a81; text-align: center; }
+    .layer-step span { font-family: ui-monospace, monospace; font-size: 8px; }
+    .layer-step strong { font-size: 8px; letter-spacing: .04em; }
+    .layer-step.done { border-color: #267c70; background: #10332d; color: var(--green); }
+    .layer-step.active { border-color: #347d89; background: #102831; color: var(--cyan); }
+    .keyboard-hints { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 8px; color: #71848b; font-family: ui-monospace, monospace; font-size: 7px; }
+    .keyboard-hints span { display: inline-flex; min-width: 0; align-items: center; gap: 3px; white-space: nowrap; }
+    .keyboard-hints kbd { min-width: 27px; padding: 3px 5px; border: 1px solid #29424a; border-radius: 4px; background: #102027; color: var(--cyan); font: inherit; text-align: center; }
+
+    .meter-card { padding: 9px 10px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; }
+    .meter-card + .meter-card { margin-top: 9px; }
+    .meter-top { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+    .meter-label { color: #71848b; font-size: 8px; }
+    .meter-value { color: var(--cyan); font-family: ui-monospace, monospace; font-size: 11px; font-weight: 800; }
+    .meter-value.bad { color: var(--danger); }
+    .gauge { position: relative; height: 14px; margin: 5px 0 4px; overflow: hidden; border: 1px solid #1d3037; border-radius: 5px; background: repeating-linear-gradient(90deg, #101c21 0, #101c21 calc(10% - 2px), #0a1216 calc(10% - 2px), #0a1216 10%); }
+    .safe-zone { position: absolute; top: 1px; bottom: 1px; left: var(--zone-start); width: var(--zone-width); border: 1px solid rgba(75, 230, 175, .48); border-radius: 3px; background: rgba(75, 230, 175, .18); }
+    .gauge-needle { position: absolute; top: -1px; bottom: -1px; left: var(--value); width: 3px; border-radius: 2px; background: var(--cyan); box-shadow: 0 0 8px rgba(84, 216, 233, .7); transform: translateX(-50%); }
+    .gauge-needle.bad { background: var(--danger); box-shadow: 0 0 8px rgba(255, 136, 110, .7); }
+    .zone-caption { display: flex; justify-content: space-between; color: #62767d; font-family: ui-monospace, monospace; font-size: 7px; }
+    .adjust { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 5px; }
+    .adjust button, .action-button, .control-button {
+      min-height: 32px;
+      border: 1px solid #2a424a;
+      border-radius: 7px;
+      background: #111e24;
+      color: #bac9cc;
+      cursor: pointer;
+      font-size: 10px;
+      font-weight: 800;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+      touch-action: manipulation;
+    }
+    .adjust button:hover:not(:disabled), .action-button:hover:not(:disabled), .control-button:hover:not(:disabled) { border-color: #4e8290; background: #172a31; }
+    .adjust button:active:not(:disabled), .action-button:active:not(:disabled), .control-button:active:not(:disabled) { transform: scale(.98); }
+    button:focus-visible, a:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    button:disabled { cursor: default; opacity: .48; }
+    .adjust .down { color: var(--cyan); }
+    .adjust .up { color: var(--orange); }
+
+    .vitals { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 9px; }
+    .vital { padding: 8px; border: 1px solid #1d2b31; border-radius: 8px; background: #0e171c; }
+    .vital-head { display: flex; justify-content: space-between; gap: 6px; color: #71848b; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .08em; }
+    .vital-head strong { color: var(--cyan); font-size: 10px; }
+    .vital-bar { height: 14px; margin-top: 6px; overflow: hidden; border-radius: 4px; background: #091116; }
+    .vital-fill { width: 0; height: 100%; background: linear-gradient(90deg, #37a8c0, #54d8e9); transition: width .12s linear, background .2s ease; }
+    .vital-fill.heat { background: linear-gradient(90deg, #27add0, #50c9e6); }
+    .vital-fill.heat.hot { background: linear-gradient(90deg, #f5b64e, #ff705d); }
+    .vital-fill.integrity { background: linear-gradient(90deg, #25a582, #4be6af); }
+    .vital-fill.integrity.low { background: linear-gradient(90deg, #f5b64e, #ff705d); }
+    .vital-caption { margin-top: 5px; color: #62767d; font-size: 8px; }
+
+    .action-row { display: grid; grid-template-columns: 1fr; gap: 7px; margin-top: 9px; }
+    .action-button { min-height: 43px; border-color: #367f8c; background: #102a31; color: var(--cyan); letter-spacing: .07em; }
+    .action-button.cool { min-height: 36px; }
+    .action-button.drilling { border-color: #319c76; background: #10342e; color: var(--green); }
+    .action-button.cool { border-color: #31515b; color: #a9c5cc; }
+    .action-button .key { display: block; margin-top: 3px; color: #6f858b; font-family: ui-monospace, monospace; font-size: 7px; font-weight: 500; }
+    .efficiency { margin-top: 9px; padding: 10px 11px; border: 1px solid #1d2b31; border-radius: 8px; background: #0e171c; }
+    .efficiency-head { display: flex; justify-content: space-between; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+    .efficiency-head strong { color: var(--green); }
+    .efficiency .bar { height: 6px; margin-top: 7px; }
+    .efficiency .bar-fill { background: linear-gradient(90deg, #29a584, #4be6af); }
+
+    .bottom { display: flex; align-items: center; gap: 10px; min-height: 60px; margin-top: 12px; padding: 9px 2px; border-top: 1px solid #22343b; }
+    .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #2a5966; box-shadow: 0 0 11px rgba(84, 216, 233, .25); }
+    .status { color: #75868c; font-size: 9px; }
+    .status strong { color: var(--cyan); font-size: 10px; }
+    .round-status { margin-left: 8px; color: #c4d2d4; font-family: ui-monospace, monospace; font-size: 10px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .button { display: inline-flex; min-height: 39px; align-items: center; justify-content: center; padding: 0 15px; border: 1px solid #2a424a; border-radius: 8px; background: #111e24; color: #bac9cc; cursor: pointer; font-size: 11px; font-weight: 750; text-decoration: none; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+    .button[hidden] { display: none; }
+
+    @media (max-width: 760px) {
+      body { padding: 14px; }
+      .layout { grid-template-columns: 1fr; }
+      .drill-stage { min-height: 240px; }
+    }
+
+    @media (max-width: 420px) {
+      body { padding: 10px; }
+      .panel { padding: 12px; }
+      .meta { gap: 8px; font-size: 8px; }
+      .meta .online { margin-left: 0; }
+      .drill-stage { min-height: 215px; padding: 20px 10px; }
+      .bit { width: 60px; height: 52px; }
+      .bit-grip { height: 30px; }
+      .drill-shaft { width: 35px; }
+      .drill-tip { width: 26px; }
+      .bore { left: 18%; right: 5%; }
+      .strata { right: 5%; width: 30%; }
+      .stratum { padding: 0 4px; font-size: 6px; }
+      .bottom { flex-wrap: wrap; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">⚒</div>
+      <div>
+        <div class="brand-name">DRILL CONTROL</div>
+        <div class="brand-subtitle">Przewierć warstwy sejfu bez przegrzania i uszkodzenia wiertła</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer" aria-live="off">60.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję wiercenia" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Wiercenie — krok po kroku</h2>
+          <ol>
+            <li>Kliknij <strong>ROZPOCZNIJ</strong>, a następnie sprawdź zielone zakresy RPM i nacisku dla aktualnej warstwy.</li>
+            <li>Ustaw obroty klawiszami A/D, a nacisk S/W. Możesz też użyć przycisków przy wskaźnikach. Celuj w zielone pola.</li>
+            <li>Przytrzymaj przycisk <strong>WIERCENIE</strong> albo spację, aby wiercić. Puść, gdy chcesz przerwać.</li>
+            <li>Po przewierceniu warstwy dopasuj ustawienia do nowego zakresu i wierć dalej. Pilnuj temperatury oraz integralności wiertła.</li>
+            <li>Gdy wiertło się nagrzeje, użyj chłodziwa przyciskiem lub klawiszem E. Masz dwa ładunki.</li>
+          </ol>
+          <p>Przegrzanie lub całkowite uszkodzenie wiertła kończy próbę.</p>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="time-progress"></div></div>
+
+    <div class="meta">
+      <span>URZĄDZENIE <strong>DRL-9CF5</strong></span>
+      <span>WARSTWA <strong id="layer-count">1/3</strong></span>
+      <span>POSTĘP <strong id="progress-value">0%</strong></span>
+      <span class="online">● MODUŁ WIERTNICZY ONLINE</span>
+    </div>
+    <p class="instruction">Ustaw RPM i nacisk w zielonych strefach, następnie przytrzymaj WIERCENIE. Kontroluj temperaturę i integralność wiertła.</p>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="drill-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Moduł penetracyjny</div>
+            <h1 id="drill-title">VAULT CORE DRILL</h1>
+          </div>
+          <span class="pill" id="layer-material">HARTOWANA STAL</span>
+        </div>
+
+        <div class="drill-stage" aria-label="Wizualizacja wiercenia przez trzy warstwy">
+          <div class="bore" aria-hidden="true"><div class="bore-fill" id="bore-fill"></div></div>
+          <div class="drill-assembly" id="drill-assembly" aria-hidden="true">
+            <div class="bit" id="drill-bit"><span class="bit-screen"></span><span class="bit-grip"></span></div>
+            <div class="drill-shaft"></div>
+            <div class="drill-tip"></div>
+          </div>
+          <div class="strata" aria-hidden="true">
+            <div class="stratum" data-layer="0"><span class="material-name">HARDENED STEEL</span><span>01</span></div>
+            <div class="stratum" data-layer="1"><span class="material-name">CERAMIC SHIELD</span><span>02</span></div>
+            <div class="stratum" data-layer="2"><span class="material-name">LOCK CORE</span><span>03</span></div>
+          </div>
+          <div class="depth-readout">GŁĘBOKOŚĆ <strong id="depth-value">0.0 mm</strong></div>
+        </div>
+
+        <div class="overall-progress">
+          <div class="progress-heading"><span>Postęp aktualnej warstwy</span><strong id="layer-progress-value">0%</strong></div>
+          <div class="bar" role="progressbar" aria-label="Postęp wiercenia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="drill-progress"><div class="bar-fill" id="drill-fill"></div></div>
+          <div class="layers" aria-label="Warstwy sejfu">
+            <div class="layer-step" data-step="0"><span>01</span><strong>HARTOWANA STAL</strong></div>
+            <div class="layer-step" data-step="1"><span>02</span><strong>OSŁONA CERAMICZNA</strong></div>
+            <div class="layer-step" data-step="2"><span>03</span><strong>RDZEŃ ZAMKA</strong></div>
+          </div>
+        </div>
+        <div class="keyboard-hints" aria-label="Skróty klawiaturowe">
+          <span><kbd>A</kbd>/<kbd>D</kbd> RPM</span>
+          <span><kbd>W</kbd>/<kbd>S</kbd> NACISK</span>
+          <span><kbd>SPACE</kbd> WIERCENIE</span>
+          <span><kbd>E</kbd> CHŁODZENIE</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="controls-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Telemetria wiertła</div>
+            <h2 id="controls-title">LIVE PARAMETERS</h2>
+          </div>
+          <span class="telemetry-indicator" aria-label="Telemetria aktywna"></span>
+        </div>
+
+        <div class="meter-card">
+          <div class="meter-top"><span class="meter-label">Prędkość obrotowa</span><strong class="meter-value" id="rpm-value">0%</strong></div>
+          <div class="gauge" id="rpm-gauge"><div class="safe-zone"></div><div class="gauge-needle" id="rpm-needle"></div></div>
+          <div class="zone-caption"><span>WOLNO</span><span id="rpm-zone-label">CEL 53–62%</span><span>MAX</span></div>
+          <div class="adjust">
+            <button type="button" class="down" data-control="rpm" data-change="-">− <span class="key-hint">A</span></button>
+            <button type="button" class="up" data-control="rpm" data-change="+">+ <span class="key-hint">D</span></button>
+          </div>
+        </div>
+
+        <div class="meter-card">
+          <div class="meter-top"><span class="meter-label">Nacisk wiertła</span><strong class="meter-value" id="pressure-value">0%</strong></div>
+          <div class="gauge" id="pressure-gauge"><div class="safe-zone"></div><div class="gauge-needle" id="pressure-needle"></div></div>
+          <div class="zone-caption"><span>LEKKO</span><span id="pressure-zone-label">CEL 32–42%</span><span>MAX</span></div>
+          <div class="adjust">
+            <button type="button" class="down" data-control="pressure" data-change="-">− <span class="key-hint">S</span></button>
+            <button type="button" class="up" data-control="pressure" data-change="+">+ <span class="key-hint">W</span></button>
+          </div>
+        </div>
+
+        <div class="vitals">
+          <div class="vital">
+            <div class="vital-head"><span>Temperatura</span><strong id="temperature-value">24°C</strong></div>
+            <div class="vital-bar"><div class="vital-fill heat" id="temperature-fill"></div></div>
+            <div class="vital-caption" id="temperature-state">STABILNA</div>
+          </div>
+          <div class="vital">
+            <div class="vital-head"><span>Integralność</span><strong id="integrity-value">100%</strong></div>
+            <div class="vital-bar"><div class="vital-fill integrity" id="integrity-fill"></div></div>
+            <div class="vital-caption" id="integrity-state">WIERTŁO SPRAWNE</div>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="action-button" id="drill-button" aria-pressed="false">⏻ &nbsp; WIERCENIE<span class="key">PRZYTRZYMAJ SPACE</span></button>
+          <button type="button" class="action-button cool" id="cool-button">❄ &nbsp; CHŁODZIWO AWARYJNE<span class="key" id="cool-count">ŁADUNKI: 2 · E</span></button>
+        </div>
+
+        <div class="efficiency">
+          <div class="efficiency-head"><span>Efektywność ustawień</span><strong id="efficiency-value">0%</strong></div>
+          <div class="bar"><div class="bar-fill" id="efficiency-fill"></div></div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text" role="status" aria-live="polite">GOTOWY DO STARTU</strong></span>
+      <span class="round-status" id="round-status">[1/3]</span>
+      <div class="actions">
+        <button class="button primary" id="start-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">ANULUJ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const durationMs = 60000;
+      const layers = [
+        { name: "HARTOWANA STAL", material: "HARTOWANA STAL", rpm: [53, 62], pressure: [32, 42], hardness: 1 },
+        { name: "OSŁONA CERAMICZNA", material: "OSŁONA CERAMICZNA", rpm: [45, 55], pressure: [52, 64], hardness: 1.18 },
+        { name: "RDZEŃ ZAMKA", material: "RDZEŃ ZAMKA", rpm: [60, 72], pressure: [40, 52], hardness: 1.35 },
+      ];
+      const $ = (id) => document.getElementById(id);
+      const timerElement = $("timer");
+      const startButton = $("start-button");
+      const drillButton = $("drill-button");
+      const coolButton = $("cool-button");
+      const statusText = $("status-text");
+      const statusDot = $("status-dot");
+      const progressFill = $("drill-fill");
+      const progressTrack = $("drill-progress");
+      const rpmGauge = $("rpm-gauge");
+      const pressureGauge = $("pressure-gauge");
+      const state = {
+        phase: "ready",
+        rpm: 49,
+        pressure: 41,
+        temperature: 52,
+        integrity: 100,
+        progress: 0,
+        layer: 0,
+        coolCharges: 2,
+        drilling: false,
+        startedAt: 0,
+        previousFrame: 0,
+        frameId: 0,
+        lastPaint: 0,
+      };
+
+      const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+      function inTarget(value, range) {
+        return value >= range[0] && value <= range[1];
+      }
+
+      function parameterScore(value, range) {
+        const center = (range[0] + range[1]) / 2;
+        const halfWidth = (range[1] - range[0]) / 2;
+        return clamp(1 - Math.abs(value - center) / (halfWidth + 12), 0, 1);
+      }
+
+      function efficiency() {
+        const layer = layers[state.layer];
+        if (!layer) return 100;
+        return Math.round((parameterScore(state.rpm, layer.rpm) + parameterScore(state.pressure, layer.pressure)) * 50);
+      }
+
+      function setStatus(message, color = "var(--cyan)") {
+        statusText.textContent = message;
+        statusText.style.color = color;
+        statusDot.style.background = color;
+        statusDot.style.boxShadow = `0 0 11px ${color === "var(--danger)" ? "rgba(255, 104, 82, .55)" : color === "var(--green)" ? "rgba(75, 230, 175, .55)" : "rgba(84, 216, 233, .45)"}`;
+      }
+
+      function updateBoard() {
+        const layer = layers[state.layer];
+        const active = state.phase === "active";
+        const currentEfficiency = efficiency();
+        $("rpm-value").textContent = `${state.rpm}%`;
+        $("pressure-value").textContent = `${state.pressure}%`;
+        $("rpm-needle").style.setProperty("--value", `${state.rpm}%`);
+        $("pressure-needle").style.setProperty("--value", `${state.pressure}%`);
+        $("rpm-needle").classList.toggle("bad", !layer || !inTarget(state.rpm, layer.rpm));
+        $("pressure-needle").classList.toggle("bad", !layer || !inTarget(state.pressure, layer.pressure));
+        rpmGauge.style.setProperty("--zone-start", `${layer?.rpm[0] ?? 0}%`);
+        rpmGauge.style.setProperty("--zone-width", `${layer ? layer.rpm[1] - layer.rpm[0] : 0}%`);
+        pressureGauge.style.setProperty("--zone-start", `${layer?.pressure[0] ?? 0}%`);
+        pressureGauge.style.setProperty("--zone-width", `${layer ? layer.pressure[1] - layer.pressure[0] : 0}%`);
+        $("rpm-zone-label").textContent = layer ? `CEL ${layer.rpm[0]}–${layer.rpm[1]}%` : "CEL —";
+        $("pressure-zone-label").textContent = layer ? `CEL ${layer.pressure[0]}–${layer.pressure[1]}%` : "CEL —";
+        $("temperature-value").textContent = `${Math.round(state.temperature)}°C`;
+        $("temperature-fill").style.width = `${clamp(state.temperature, 0, 100)}%`;
+        $("temperature-fill").classList.toggle("hot", state.temperature >= 70);
+        $("temperature-state").textContent = state.temperature >= 82 ? "KRYTYCZNA" : state.temperature >= 65 ? "WYSOKA" : state.temperature >= 45 ? "PODWYŻSZONA" : "STABILNA";
+        $("integrity-value").textContent = `${Math.round(state.integrity)}%`;
+        $("integrity-fill").style.width = `${state.integrity}%`;
+        $("integrity-fill").classList.toggle("low", state.integrity <= 35);
+        $("integrity-state").textContent = state.integrity <= 35 ? "WIERTŁO USZKODZONE" : "WIERTŁO SPRAWNE";
+        $("efficiency-value").textContent = `${currentEfficiency}%`;
+        $("efficiency-fill").style.width = `${currentEfficiency}%`;
+        $("layer-count").textContent = `${Math.min(state.layer + 1, layers.length)}/${layers.length}`;
+        $("layer-progress-value").textContent = `${Math.round(state.progress)}%`;
+        $("progress-value").textContent = `${Math.round((state.layer * 100 + state.progress) / layers.length)}%`;
+        progressFill.style.width = `${state.progress}%`;
+        progressTrack.setAttribute("aria-valuenow", String(Math.round(state.progress)));
+        $("bore-fill").style.width = `${(state.layer * 100 + state.progress) / layers.length}%`;
+        $("drill-assembly").style.left = `${7 + ((state.layer * 100 + state.progress) / layers.length) * .37}%`;
+        $("depth-value").textContent = `${((state.layer * 24 + state.progress * .24) / 3).toFixed(1)} mm`;
+        $("layer-material").textContent = layer ? layer.material : "RDZEŃ OTWARTY";
+        $("round-status").textContent = `[${Math.min(state.layer + 1, layers.length)}/${layers.length}]`;
+        $("time-progress").style.width = `${((durationMs - (active ? Math.max(0, durationMs - (performance.now() - state.startedAt)) : durationMs)) / durationMs) * 100}%`;
+        $("cool-count").textContent = `ŁADUNKI: ${state.coolCharges} · E`;
+        $("cool-button").disabled = !active || state.coolCharges <= 0;
+        $("drill-button").disabled = !active;
+        $("drill-button").classList.toggle("drilling", state.drilling);
+        $("drill-button").setAttribute("aria-pressed", String(state.drilling));
+        $("drill-bit").classList.toggle("drilling", state.drilling);
+        startButton.disabled = active;
+
+        document.querySelectorAll(".stratum").forEach((element, index) => {
+          element.classList.toggle("done", index < state.layer || state.phase === "won");
+          element.classList.toggle("active", index === state.layer && active);
+          element.style.setProperty("--layer-progress", index < state.layer || state.phase === "won" ? "100%" : index === state.layer ? `${state.progress}%` : "0%");
+        });
+        document.querySelectorAll(".layer-step").forEach((element, index) => {
+          element.classList.toggle("done", index < state.layer || state.phase === "won");
+          element.classList.toggle("active", index === state.layer && active);
+        });
+      }
+
+      function finishGame(won, reason) {
+        if (state.phase !== "active") return;
+        state.phase = won ? "won" : "failed";
+        state.drilling = false;
+        cancelAnimationFrame(state.frameId);
+        timerElement.classList.remove("low");
+        startButton.textContent = "ZAGRAJ PONOWNIE";
+        if (won) setStatus("RDZEŃ PRZEWIERCANY — HACK ZALICZONY", "var(--green)");
+        else setStatus(reason, "var(--danger)");
+        window.showGameResult(won, reason || "", performance.now() - state.startedAt);
+        startButton.hidden = false;
+        updateBoard();
+      }
+
+      function gameFrame(now) {
+        if (state.phase !== "active") return;
+        const dt = Math.min((now - state.previousFrame) / 1000, .1);
+        state.previousFrame = now;
+        const remaining = Math.max(0, durationMs - (now - state.startedAt));
+        timerElement.textContent = (remaining / 1000).toFixed(1);
+        timerElement.classList.toggle("low", remaining <= 10000);
+
+        if (state.drilling) {
+          const layer = layers[state.layer];
+          const rpmGood = inTarget(state.rpm, layer.rpm);
+          const pressureGood = inTarget(state.pressure, layer.pressure);
+          const score = efficiency() / 100;
+          const ideal = rpmGood && pressureGood;
+          const progressRate = ideal ? 18 + score * 4 : 2.8 + score * 2;
+          state.progress += progressRate * dt / layer.hardness;
+
+          const rpmStress = Math.abs(state.rpm - (layer.rpm[0] + layer.rpm[1]) / 2) / 50;
+          const pressureStress = Math.abs(state.pressure - (layer.pressure[0] + layer.pressure[1]) / 2) / 55;
+          state.temperature += (ideal ? 1.2 : 4 + state.rpm / 28 + state.pressure / 38) * 1.8 * dt;
+          state.integrity -= ((ideal ? .05 : 1.2 + rpmStress + pressureStress) + Math.max(0, state.temperature - 68) * .075) * dt;
+          if (state.temperature >= 100) return finishGame(false, "WIERTŁO PRZEGRZANE — HACK ZAKOŃCZONY");
+          if (state.integrity <= 0) return finishGame(false, "WIERTŁO USZKODZONE — HACK ZAKOŃCZONY");
+          if (state.progress >= 100) {
+            state.progress = 0;
+            state.layer++;
+            state.drilling = false;
+            if (state.layer >= layers.length) {
+              state.layer = layers.length - 1;
+              state.progress = 100;
+              return finishGame(true);
+            }
+            setStatus(`WARSTWA ${state.layer + 1} — DOSTOSUJ PARAMETRY`);
+          } else if (ideal) setStatus("PARAMETRY OPTYMALNE — WIERCENIE");
+          else setStatus("PARAMETRY POZA ZAKRESEM — RYZYKO USZKODZENIA", "var(--orange)");
+        } else {
+          state.temperature = Math.max(24, state.temperature - 1.8 * dt);
+        }
+
+        if (remaining <= 0) return finishGame(false, "LIMIT 60 SEKUND — HACK ZAKOŃCZONY");
+        if (now - state.lastPaint >= 70) {
+          updateBoard();
+          state.lastPaint = now;
+        }
+        state.frameId = requestAnimationFrame(gameFrame);
+      }
+
+      function startGame() {
+        cancelAnimationFrame(state.frameId);
+        Object.assign(state, {
+          phase: "active",
+          rpm: 49,
+          pressure: 41,
+          temperature: 52,
+          integrity: 100,
+          progress: 0,
+          layer: 0,
+          coolCharges: 2,
+          drilling: false,
+          startedAt: performance.now(),
+          previousFrame: performance.now(),
+          lastPaint: 0,
+        });
+        startButton.textContent = "W TRAKCIE";
+        startButton.hidden = true;
+        setStatus("KALIBRACJA — USTAW PARAMETRY");
+        state.frameId = requestAnimationFrame(gameFrame);
+        updateBoard();
+      }
+
+      function adjust(parameter, change) {
+        if (state.phase !== "active") return;
+        state[parameter] = clamp(state[parameter] + change * 2, 0, 100);
+        updateBoard();
+      }
+
+      function drillStart(event) {
+        if (state.phase !== "active" || event?.button > 0) return;
+        event?.preventDefault();
+        state.drilling = true;
+        updateBoard();
+      }
+
+      function drillStop() {
+        if (!state.drilling) return;
+        state.drilling = false;
+        updateBoard();
+      }
+
+      document.querySelectorAll("[data-control]").forEach((button) => {
+        button.addEventListener("click", () => adjust(button.dataset.control, button.dataset.change === "+" ? 1 : -1));
+      });
+
+      drillButton.addEventListener("pointerdown", drillStart);
+      drillButton.addEventListener("pointerup", drillStop);
+      drillButton.addEventListener("pointerleave", drillStop);
+      drillButton.addEventListener("pointercancel", drillStop);
+      drillButton.addEventListener("lostpointercapture", drillStop);
+      coolButton.addEventListener("click", () => {
+        if (state.phase !== "active" || state.coolCharges <= 0) return;
+        state.coolCharges--;
+        state.temperature = Math.max(24, state.temperature - 28);
+        setStatus("CHŁODZENIE AKTYWNE — TEMPERATURA OBNIŻONA");
+        updateBoard();
+      });
+      startButton.addEventListener("click", startGame);
+      window.addEventListener("blur", () => {
+        drillStop();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const key = event.key.toLowerCase();
+        if (event.repeat && key === "e") return;
+        if (key === " " && state.phase === "active") {
+          event.preventDefault();
+          state.drilling = true;
+        } else if (key === "a") adjust("rpm", -1);
+        else if (key === "d") adjust("rpm", 1);
+        else if (key === "s") adjust("pressure", -1);
+        else if (key === "w") adjust("pressure", 1);
+        else if (key === "e" && state.phase === "active" && state.coolCharges > 0) coolButton.click();
+        else return;
+        updateBoard();
+      });
+      document.addEventListener("keyup", (event) => {
+        if (event.key === " ") {
+          state.drilling = false;
+          updateBoard();
+        }
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) drillStop();
+      });
+
+      updateBoard();
+    })();
+  </script>
+</body>
+</html>

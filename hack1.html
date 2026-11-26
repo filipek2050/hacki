@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hack 1 — Pamięciówka</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --orange: #f5b64e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    button, a { font: inherit; }
+    .app { width: min(100%, 1060px); margin: 0 auto; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 5px 0 17px;
+      border-bottom: 1px solid #284149;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 46px;
+      height: 46px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid #23616a;
+      border-radius: 14px;
+      background: #10272d;
+      color: var(--cyan);
+      font-size: 22px;
+    }
+
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .timer { margin-left: auto; text-align: right; }
+    .eyebrow, .status, .meta, .sequence-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow { color: #788a91; font-size: 9px; font-weight: 700; }
+    .time { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #40cda9, #51d9eb); transition: width .3s ease; }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin: 17px 0 15px;
+      padding: 10px 13px;
+      border: 1px solid #1d2b31;
+      border-radius: 9px;
+      background: #0e171c;
+      color: #819298;
+      font-size: 9px;
+    }
+
+    .meta strong { color: #c9d6d8; font-weight: 700; }
+    .meta .online { margin-left: auto; color: var(--green); }
+    .instruction { margin: 0 0 16px; color: #9cabb0; font-size: 12px; line-height: 1.6; }
+    .instruction::before { content: "›"; margin-right: 9px; color: var(--cyan); font-weight: 900; }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(230px, .95fr); gap: 15px; }
+    .panel { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 15px; background: rgba(17, 29, 35, .9); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .panel-header h1, .panel-header h2 { margin: 3px 0 0; font-size: 13px; letter-spacing: .06em; }
+    .panel-header h2 { font-size: 12px; }
+    .pill { padding: 6px 9px; border: 1px solid #29515a; border-radius: 6px; background: #10252b; color: #70d9e4; font-size: 9px; font-weight: 750; white-space: nowrap; }
+
+    .board {
+      --orbit-radius: min(27vw, 105px);
+      --orbit-x: min(23.4vw, 91px);
+      --orbit-y: min(13.5vw, 52.5px);
+      position: relative;
+      display: grid;
+      min-height: 330px;
+      grid-template-columns: repeat(3, minmax(68px, 1fr));
+      grid-template-rows: repeat(3, minmax(75px, 1fr));
+      align-items: center;
+      justify-items: center;
+      overflow: hidden;
+      border: 1px solid #1a2a30;
+      border-radius: 12px;
+      background:
+        radial-gradient(circle at center, rgba(42, 104, 111, .14), transparent 40%),
+        #0b1419;
+    }
+
+    .board::before, .board::after {
+      position: absolute;
+      z-index: 0;
+      border: 1px solid rgba(57, 134, 140, .09);
+      border-radius: 50%;
+      content: "";
+      pointer-events: none;
+    }
+
+    .board::before { width: 53%; aspect-ratio: 1; }
+    .board::after { width: 34%; aspect-ratio: 1; }
+
+    .node {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      z-index: 1;
+      display: grid;
+      width: min(78px, 19vw);
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid #29444f;
+      border-radius: 25%;
+      background: linear-gradient(145deg, #172832, #132128);
+      color: #63808a;
+      cursor: pointer;
+      transform: translate(-50%, -50%) rotate(45deg);
+      transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .node span { transform: rotate(-45deg); }
+    .node .number { display: block; color: #81939a; font-size: 12px; font-weight: 800; }
+    .node .kind { display: block; margin-top: 3px; color: #61747b; font-family: ui-monospace, monospace; font-size: 7px; }
+    .node.blue { border-color: #266679; background: linear-gradient(145deg, #173641, #10232c); }
+    .node.trap-flash {
+      animation: trap-flash 400ms ease-out 1;
+    }
+    @keyframes trap-flash {
+      0%, 100% {
+        border-color: #266679;
+        background: linear-gradient(145deg, #173641, #10232c);
+        box-shadow: none;
+      }
+      35%, 65% {
+        border-color: #ffb84d;
+        background: #5a421f;
+        box-shadow: 0 0 24px rgba(255, 184, 77, .72), inset 0 0 14px rgba(255, 184, 77, .18);
+      }
+    }
+    .node:disabled { cursor: default; }
+    .node:not(:disabled):hover { transform: translate(-50%, -50%) rotate(45deg) scale(1.07); }
+    .node:focus-visible { outline: 2px solid #d5fbff; outline-offset: 4px; }
+    .node.blue .number { color: #84d9e8; }
+    .node.active {
+      transform: translate(-50%, -50%) rotate(45deg) scale(1.08);
+      border-color: var(--green);
+      background: #174239;
+      box-shadow: 0 0 22px rgba(75, 230, 175, .38), inset 0 0 14px rgba(75, 230, 175, .12);
+    }
+
+    .node.active .number { color: #8af5cb; }
+    .node.wrong { border-color: #ff886e; background: #43251f; box-shadow: 0 0 19px rgba(255, 104, 82, .3); }
+    .node.correct { border-color: var(--green); box-shadow: 0 0 14px rgba(75, 230, 175, .27); }
+
+    .node[data-index="0"] { top: calc(50% - var(--orbit-radius)); }
+    .node[data-index="1"] { left: calc(50% + var(--orbit-x)); top: calc(50% - var(--orbit-y)); }
+    .node[data-index="2"] { left: calc(50% + var(--orbit-x)); top: calc(50% + var(--orbit-y)); }
+    .node[data-index="3"] { top: calc(50% + var(--orbit-radius)); }
+    .node[data-index="4"] { left: calc(50% - var(--orbit-x)); top: calc(50% + var(--orbit-y)); }
+    .node[data-index="5"] { left: calc(50% - var(--orbit-x)); top: calc(50% - var(--orbit-y)); }
+
+    .sync {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      z-index: 1;
+      display: grid;
+      width: 92px;
+      aspect-ratio: 1;
+      place-content: center;
+      border: 1px solid #25595c;
+      border-radius: 50%;
+      background: radial-gradient(circle, #10252b, #0b171b);
+      box-shadow: 0 0 0 7px rgba(37, 89, 92, .08), 0 0 22px rgba(40, 185, 164, .08);
+      color: var(--cyan);
+      text-align: center;
+      transform: translate(-50%, -50%);
+    }
+
+    .sync strong { font-family: ui-monospace, monospace; font-size: 11px; letter-spacing: .13em; }
+    .sync span { margin-top: 5px; color: var(--green); font-size: 8px; letter-spacing: .18em; }
+    .sequence { margin-top: 15px; }
+    .sequence-head { display: flex; justify-content: space-between; color: #71848b; font-size: 9px; }
+    .sequence-label { font-size: 9px; }
+    .slots { display: flex; min-height: 42px; gap: 8px; align-items: center; margin-top: 9px; padding: 8px; border-radius: 8px; background: #0c151a; }
+    .slot { width: 48px; height: 24px; border: 1px solid #30434a; border-radius: 5px; background: #121f25; }
+    .slot.filled { border-color: #328a70; background: #133b31; box-shadow: inset 0 0 10px rgba(75, 230, 175, .11); }
+    .slot.filled::after { display: block; width: calc(100% - 8px); height: 8px; margin: 7px 4px; border-radius: 3px; background: var(--green); box-shadow: 0 0 8px rgba(75, 230, 175, .55); content: ""; }
+
+    .side-panel { display: flex; flex-direction: column; }
+    .round-card, .metric, .trace { padding: 13px; border: 1px solid #1d3037; border-radius: 9px; background: #0d171c; }
+    .round-card { display: flex; align-items: center; justify-content: space-between; margin: 1px 0 12px; }
+    .round-number { color: var(--cyan); font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .metric { margin-bottom: 9px; }
+    .metric-head { display: flex; justify-content: space-between; gap: 8px; color: #809196; font-size: 9px; }
+    .metric-head strong { color: #d6e0e1; }
+    .meter { display: flex; gap: 5px; margin-top: 9px; }
+    .meter span { height: 5px; flex: 1; border-radius: 6px; background: #1d2e33; }
+    .meter span.on { background: var(--green); box-shadow: 0 0 8px rgba(75, 230, 175, .32); }
+    .meter span.current { background: var(--cyan); }
+    .meter.orange span.on { background: var(--orange); box-shadow: 0 0 8px rgba(245, 182, 78, .25); }
+    .trace { min-height: 120px; margin-top: 2px; }
+    .trace-state { margin: 12px 0 6px; color: var(--green); font-family: ui-monospace, monospace; font-size: 14px; font-weight: 800; letter-spacing: .1em; }
+    .trace-message { min-height: 25px; color: #70848a; font-size: 9px; line-height: 1.5; }
+    .bars { display: flex; height: 23px; align-items: end; gap: 3px; margin-top: 7px; }
+    .bars i { width: 4px; height: var(--height); border-radius: 3px 3px 0 0; background: #287c88; opacity: .8; }
+    .legend { display: flex; justify-content: space-between; margin-top: auto; padding: 15px 3px 0; color: #71848b; font-size: 9px; }
+    .legend span::before { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--cyan); content: ""; }
+    .legend span:last-child::before { background: var(--orange); }
+
+    .bottom {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 68px;
+      margin-top: 15px;
+      padding: 10px 2px;
+      border-top: 1px solid #22343b;
+    }
+
+    .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 11px rgba(75, 230, 175, .55); }
+    .status { color: #75868c; font-size: 9px; }
+    .status strong { color: var(--green); font-size: 10px; }
+    .round-status { margin-left: 8px; color: #c4d2d4; font-family: ui-monospace, monospace; font-size: 10px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .button {
+      display: inline-flex;
+      min-height: 39px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 15px;
+      border: 1px solid #2a424a;
+      border-radius: 8px;
+      background: #111e24;
+      color: #bac9cc;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 750;
+      text-decoration: none;
+      transition: background .16s ease, border-color .16s ease;
+    }
+
+    .button:hover { border-color: #4e8290; background: #172a31; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+    .button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+
+    @media (max-width: 760px) {
+      body { padding: 14px; }
+      .layout { grid-template-columns: 1fr; }
+      .side-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .side-panel .panel-header { grid-column: 1 / -1; margin-bottom: 3px; }
+      .round-card, .metric { margin: 0; }
+      .trace { grid-column: 1 / -1; }
+      .legend { grid-column: 1 / -1; padding-top: 4px; }
+      .board { min-height: 300px; }
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 10px; }
+      .panel { padding: 12px; }
+      .board { min-height: 300px; }
+      .node { width: min(67px, 18vw); }
+      .sync { width: 75px; }
+      .meta { gap: 8px; font-size: 8px; }
+      .meta .online { margin-left: 0; }
+      .bottom { flex-wrap: wrap; padding: 13px 2px; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+      .status { font-size: 8px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">⌁</div>
+      <div>
+        <div class="brand-name">CIPHER PULSE</div>
+        <div class="brand-subtitle">Przechwyć i odtwórz zaszyfrowaną sekwencję</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer">00.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję do hacka 1" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Hack 1 — krok po kroku</h2>
+          <ol>
+            <li>Naciśnij <strong>ROZPOCZNIJ</strong>.</li>
+            <li>Patrz na planszę: zapamiętaj kolejność niebieskich błysków. Krótki żółty błysk to pułapka — nie klikaj tego pola.</li>
+            <li>Gdy pojawi się komunikat <strong>TWOJA KOLEJ</strong>, klikaj niebieskie pola w zapamiętanej kolejności.</li>
+            <li>Powtórz to samo w trzech rundach. Błędne pole kończy próbę.</li>
+          </ol>
+          <p>Jeśli chcesz jeszcze raz zobaczyć bieżącą sekwencję, naciśnij <strong>POKAŻ PONOWNIE</strong>.</p>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress"></div></div>
+
+    <div class="meta">
+      <span>TRYB <strong>CP-4079</strong></span>
+      <span>RUNDY <strong>3</strong></span>
+      <span>INTEGRALNOŚĆ <strong id="integrity">3/3</strong></span>
+      <span class="online">● LINK AKTYWNY</span>
+    </div>
+    <p class="instruction" id="instruction">Zapamiętaj niebieskie impulsy. Krótkie żółte błyski to zakłócenia — nie klikaj ich.</p>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="array-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Macierz odbiorcza</div>
+            <h1 id="array-title">PULSE ARRAY</h1>
+          </div>
+          <span class="pill" id="phase-pill">PRZYGOTUJ SIĘ</span>
+        </div>
+
+        <div class="board" id="board" aria-label="Plansza z impulsami">
+          <button class="node" data-index="0" aria-label="Pole 1" disabled><span><b class="number">1</b><small class="kind">P-01</small></span></button>
+          <button class="node" data-index="1" aria-label="Pole 2" disabled><span><b class="number">2</b><small class="kind">P-02</small></span></button>
+          <button class="node" data-index="2" aria-label="Pole 3" disabled><span><b class="number">3</b><small class="kind">P-03</small></span></button>
+          <button class="node" data-index="3" aria-label="Pole 4" disabled><span><b class="number">4</b><small class="kind">P-04</small></span></button>
+          <button class="node" data-index="4" aria-label="Pole 5" disabled><span><b class="number">5</b><small class="kind">P-05</small></span></button>
+          <button class="node" data-index="5" aria-label="Pole 6" disabled><span><b class="number">6</b><small class="kind">P-06</small></span></button>
+          <div class="sync" aria-hidden="true"><strong id="sync-label">SYNC</strong><span>•••••</span></div>
+        </div>
+
+        <div class="sequence">
+          <div class="sequence-head">
+            <span class="sequence-label">Bufor sekwencji</span>
+            <span id="sequence-count">0/3</span>
+          </div>
+          <div class="slots" id="slots" aria-label="Postęp wprowadzania sekwencji"></div>
+        </div>
+      </section>
+
+      <aside class="panel side-panel" aria-labelledby="trace-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Diagnostyka</div>
+            <h2 id="trace-title">SIGNAL TRACE</h2>
+          </div>
+          <span aria-hidden="true" style="color:#4295a0">◜</span>
+        </div>
+        <div class="round-card">
+          <span class="eyebrow">Aktualna runda</span>
+          <strong class="round-number" id="round-number">1/3</strong>
+        </div>
+        <div class="metric">
+          <div class="metric-head"><span>Integralność łącza</span><strong id="link-percent">100%</strong></div>
+          <div class="meter" id="integrity-meter" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-head"><span>Poziom zakłóceń</span><strong id="noise-percent">18%</strong></div>
+          <div class="meter orange" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
+        </div>
+        <div class="trace">
+          <div class="eyebrow">Live trace</div>
+          <div class="trace-state" id="trace-state">GOTOWY</div>
+          <div class="trace-message" id="trace-message" role="status" aria-live="polite">Uruchom rundę, aby przechwycić sekwencję.</div>
+          <div class="bars" aria-hidden="true">
+            <i style="--height:30%"></i><i style="--height:48%"></i><i style="--height:35%"></i><i style="--height:70%"></i><i style="--height:46%"></i><i style="--height:82%"></i><i style="--height:40%"></i><i style="--height:62%"></i><i style="--height:33%"></i><i style="--height:74%"></i><i style="--height:51%"></i><i style="--height:88%"></i><i style="--height:43%"></i><i style="--height:65%"></i><i style="--height:37%"></i><i style="--height:58%"></i>
+          </div>
+        </div>
+        <div class="legend"><span>niebieski · impuls</span><span>zakłócenie</span></div>
+      </aside>
+    </div>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text">GOTOWY DO STARTU</strong></span>
+      <span class="round-status" id="round-status">[1/3]</span>
+      <div class="actions">
+        <button class="button primary" id="start-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">WRÓĆ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const nodes = [...document.querySelectorAll(".node")];
+      const slots = document.getElementById("slots");
+      const startButton = document.getElementById("start-button");
+      const phasePill = document.getElementById("phase-pill");
+      const traceState = document.getElementById("trace-state");
+      const traceMessage = document.getElementById("trace-message");
+      const statusText = document.getElementById("status-text");
+      const sequenceCount = document.getElementById("sequence-count");
+      const roundNumber = document.getElementById("round-number");
+      const roundStatus = document.getElementById("round-status");
+      const integrityText = document.getElementById("integrity");
+      const integrityMeter = [...document.querySelectorAll("#integrity-meter span")];
+      const linkPercent = document.getElementById("link-percent");
+      const noisePercent = document.getElementById("noise-percent");
+      const timerElement = document.getElementById("timer");
+      const progress = document.getElementById("progress");
+      const syncLabel = document.getElementById("sync-label");
+      const statusDot = document.getElementById("status-dot");
+
+      const durationMs = 40000;
+      let round = 1;
+      let integrity = 3;
+      let sequence = [];
+      let inputPosition = 0;
+      let trapIndex = -1;
+      let phase = "ready";
+      let startedAt = 0;
+      let timerInterval = null;
+      let sequenceToken = 0;
+
+      const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+      const setMessage = (state, message, status = state) => {
+        traceState.textContent = state;
+        traceMessage.textContent = message;
+        statusText.textContent = status;
+      };
+
+      function updateTimer() {
+        if (!startedAt) return;
+        const remaining = Math.max(0, durationMs - (Date.now() - startedAt));
+        timerElement.textContent = (remaining / 1000).toFixed(1).padStart(4, "0");
+        if (remaining === 0) failGame("timeout");
+      }
+
+      function startTimer() {
+        if (timerInterval) return;
+        startedAt = Date.now();
+        updateTimer();
+        timerInterval = window.setInterval(updateTimer, 100);
+      }
+
+      function stopTimer() {
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+      }
+
+      function updateIntegrity() {
+        integrityText.textContent = `${integrity}/3`;
+        linkPercent.textContent = `${Math.round(integrity / 3 * 100)}%`;
+        integrityMeter.forEach((segment, index) => segment.classList.toggle("on", index < integrity));
+      }
+
+      function failGame(reason, node = null) {
+        if (phase === "failed" || phase === "complete") return;
+        phase = "failed";
+        sequenceToken++;
+        stopTimer();
+        nodes.forEach((button) => { button.disabled = true; });
+        if (node) node.classList.add("wrong");
+        integrity = 0;
+        updateIntegrity();
+        progress.style.width = `${Math.max(0, (round - 1) / 3 * 100)}%`;
+        phasePill.textContent = reason === "timeout" ? "LIMIT CZASU" : "HACK PRZERWANY";
+        syncLabel.textContent = "STOP";
+        statusDot.style.background = "#ff886e";
+        statusDot.style.boxShadow = "0 0 11px rgba(255, 104, 82, .55)";
+        setMessage(
+          reason === "timeout" ? "KONIEC CZASU" : "HACK PRZERWANY",
+          reason === "timeout"
+            ? "Upłynęło 40 sekund. Rozpocznij nową próbę, aby zagrać ponownie."
+            : reason === "trap"
+              ? "Kliknięto pole zakłócenia. Rozpocznij nową próbę, aby zagrać ponownie."
+              : "Nieprawidłowa kolejność. Rozpocznij nową próbę, aby zagrać ponownie.",
+          reason === "timeout" ? "LIMIT 40 SEKUND — HACK ZAKOŃCZONY" : "BŁĄD — HACK PRZERWANY"
+        );
+        window.showGameResult(false, reason === "timeout"
+          ? "Upłynął limit czasu. Spróbuj ponownie."
+          : reason === "trap"
+            ? "Kliknięto pole zakłócenia. Spróbuj ponownie."
+            : "Nieprawidłowa kolejność. Spróbuj ponownie.");
+        startButton.disabled = false;
+        startButton.textContent = "ZAGRAJ PONOWNIE";
+      }
+
+      function makeSequence() {
+        const available = nodes.map((_, index) => index).filter((index) => index !== trapIndex);
+        for (let i = available.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [available[i], available[j]] = [available[j], available[i]];
+        }
+        return available.slice(0, round + 2);
+      }
+
+      function resetBoard() {
+        nodes.forEach((node, index) => {
+          node.className = "node";
+          node.disabled = true;
+          node.classList.add("blue");
+          node.setAttribute("aria-label", index === trapIndex ? `Pole ${index + 1}, zakłócenie` : `Pole ${index + 1}, niebieski impuls`);
+        });
+      }
+
+      function renderSlots() {
+        slots.replaceChildren();
+        sequence.forEach((_, index) => {
+          const slot = document.createElement("span");
+          slot.className = `slot${index < inputPosition ? " filled" : ""}`;
+          slot.setAttribute("aria-label", index < inputPosition ? `Impuls ${index + 1} wprowadzony` : `Impuls ${index + 1} oczekuje`);
+          slots.append(slot);
+        });
+        sequenceCount.textContent = `${inputPosition}/${sequence.length}`;
+      }
+
+      async function showSequence(token) {
+        if (token !== sequenceToken || phase === "failed" || phase === "complete") return;
+        phase = "showing";
+        nodes.forEach((node) => { node.disabled = true; });
+        phasePill.textContent = "ZAPAMIĘTAJ";
+        syncLabel.textContent = "SYNC";
+        setMessage("PRZECHWYTYWANIE", "Zapamiętaj niebieskie pola w kolejności błysków.", "SEKWENCJA W TOKU");
+        const trapNode = nodes[trapIndex];
+        trapNode.classList.add("trap-flash");
+        await wait(400);
+        if (token !== sequenceToken) return;
+        trapNode.classList.remove("trap-flash");
+        await wait(180);
+        for (const index of sequence) {
+          if (token !== sequenceToken) return;
+          const node = nodes[index];
+          node.classList.add("active");
+          await wait(400);
+          if (token !== sequenceToken) return;
+          node.classList.remove("active");
+          await wait(180);
+        }
+        if (token !== sequenceToken) return;
+        phase = "input";
+        phasePill.textContent = "TWOJA KOLEJ";
+        syncLabel.textContent = "INPUT";
+        nodes.forEach((node) => { node.disabled = false; });
+        setMessage("SYGNAŁ ZAPISANY", "Klikaj tylko niebieskie pola w zapamiętanej kolejności.", "OCZEKIWANIE NA SEKWENCJĘ");
+      }
+
+      async function beginRound() {
+        if (phase === "showing" || phase === "input" || phase === "feedback") return;
+        if (phase === "failed" || phase === "complete") {
+          round = 1;
+          integrity = 3;
+          updateIntegrity();
+          progress.style.width = "0%";
+          statusDot.style.background = "var(--green)";
+          statusDot.style.boxShadow = "0 0 11px rgba(75, 230, 175, .55)";
+        }
+        phase = "ready";
+        startTimer();
+        inputPosition = 0;
+        trapIndex = Math.floor(Math.random() * nodes.length);
+        sequence = makeSequence();
+        roundNumber.textContent = `${round}/3`;
+        roundStatus.textContent = `[${round}/3]`;
+        noisePercent.textContent = `${18 + round * 12}%`;
+        progress.style.width = `${(round - 1) / 3 * 100}%`;
+        resetBoard();
+        renderSlots();
+        startButton.disabled = true;
+        startButton.textContent = "SEKWENCJA…";
+        const token = ++sequenceToken;
+        await wait(450);
+        if (token !== sequenceToken) return;
+        await showSequence(token);
+        if (token === sequenceToken) {
+          startButton.disabled = false;
+          startButton.textContent = "POKAŻ PONOWNIE";
+        }
+      }
+
+      async function wrongChoice(node) {
+        failGame(node.dataset.index === String(trapIndex) ? "trap" : "order", node);
+      }
+
+      function handleNodeClick(event) {
+        const node = event.currentTarget;
+        const index = Number(node.dataset.index);
+        if (phase !== "input" || node.disabled) return;
+        if (index === trapIndex || index !== sequence[inputPosition]) {
+          wrongChoice(node);
+          return;
+        }
+
+        node.classList.add("correct");
+        node.disabled = true;
+        inputPosition++;
+        renderSlots();
+        if (inputPosition === sequence.length) {
+          completeRound();
+        }
+      }
+
+      async function completeRound() {
+        phase = "feedback";
+        startButton.disabled = true;
+        nodes.forEach((node) => { node.disabled = true; });
+        sequenceToken++;
+        phasePill.textContent = "RUNDA ZALICZONA";
+        syncLabel.textContent = "OK";
+        statusDot.style.background = "var(--green)";
+        statusDot.style.boxShadow = "0 0 11px rgba(75, 230, 175, .55)";
+        setMessage("SEKWENCJA OK", "Poprawna kolejność. Za chwilę rozpocznie się następna runda.", "SEKWENCJA POTWIERDZONA");
+        progress.style.width = `${round / 3 * 100}%`;
+
+        if (round === 3) {
+          phase = "complete";
+          stopTimer();
+          phasePill.textContent = "TRENING UKOŃCZONY";
+          setMessage("ŚWIETNA ROBOTA", "Udało się przejść wszystkie trzy rundy.", "WSZYSTKIE RUNDY ZALICZONE");
+          startButton.disabled = false;
+          startButton.textContent = "ZAGRAJ PONOWNIE";
+          round = 4;
+          window.showGameResult(true, "", Date.now() - startedAt);
+          return;
+        }
+
+        startButton.textContent = "NASTĘPNA RUNDA…";
+        await wait(750);
+        if (phase !== "feedback") return;
+        round++;
+        phase = "ready";
+        roundNumber.textContent = `${round}/3`;
+        roundStatus.textContent = `[${round}/3]`;
+        await beginRound();
+      }
+
+      nodes.forEach((node) => node.addEventListener("click", handleNodeClick));
+      startButton.addEventListener("click", () => {
+        if (phase === "input") {
+          showSequence(++sequenceToken);
+          return;
+        }
+        beginRound();
+      });
+      resetBoard();
+      renderSlots();
+    })();
+  </script>
+</body>
+</html>

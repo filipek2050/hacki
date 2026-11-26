@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hacki — wybór ćwiczenia</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    main { width: min(100%, 800px); }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      border: 1px solid #23616a;
+      border-radius: 14px;
+      background: #10272d;
+      color: #62dded;
+      font-size: 23px;
+    }
+
+    .brand-name, .eyebrow, .status, .tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .brand-name { font-size: 14px; font-weight: 800; }
+    .brand-subtitle { margin-top: 4px; color: #819198; font-size: 13px; }
+    .eyebrow { color: #58c8d8; font-size: 10px; font-weight: 700; }
+    h1 { margin: 0 0 10px; font-size: clamp(30px, 5vw, 46px); letter-spacing: -.045em; }
+    .intro { max-width: 520px; margin: 0 0 28px; color: #95a7ad; line-height: 1.65; }
+
+    .hack-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 26px;
+      border: 1px solid #23353c;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(20, 34, 41, .96), rgba(13, 23, 29, .96));
+      box-shadow: 0 20px 70px rgba(0, 0, 0, .24);
+    }
+
+    .hack-card + .hack-card { margin-top: 12px; }
+    .hack-group + .hack-group { margin-top: 30px; }
+    .group-heading { margin: 0 0 12px; }
+    .group-heading h2 { margin: 5px 0 4px; font-size: 21px; }
+    .group-description { margin: 0; color: #819198; font-size: 13px; line-height: 1.55; }
+    .hack-copy { display: flex; align-items: center; gap: 19px; }
+    .hack-number {
+      display: grid;
+      width: 54px;
+      height: 54px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid #245e66;
+      border-radius: 15px;
+      background: #10272d;
+      color: #67dbea;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .hack-card h3 { margin: 0 0 7px; font-size: 18px; }
+    .hack-description { margin: 0; color: #91a2a8; font-size: 13px; line-height: 1.55; }
+    .tag { display: inline-block; margin-top: 13px; color: #54d6aa; font-size: 9px; }
+
+    a.button {
+      display: inline-flex;
+      min-height: 46px;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex: 0 0 auto;
+      padding: 0 18px;
+      border: 1px solid #39a8b8;
+      border-radius: 10px;
+      background: #12363d;
+      color: #dffcff;
+      font-size: 13px;
+      font-weight: 750;
+      text-decoration: none;
+      transition: background .18s ease, transform .18s ease, border-color .18s ease;
+    }
+
+    a.button:hover { transform: translateY(-2px); border-color: #69e1ef; background: #17464e; }
+    a.button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    footer { margin-top: 24px; color: #64757b; font-size: 11px; }
+
+    @media (max-width: 560px) {
+      body { padding: 22px; }
+      .hack-card { align-items: flex-start; flex-direction: column; padding: 21px; }
+      .hack-copy { align-items: flex-start; }
+      a.button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">⌁</div>
+      <div>
+        <div class="brand-name">Cipher Pulse</div>
+        <div class="brand-subtitle">Panel ćwiczeń</div>
+      </div>
+    </header>
+
+    <section aria-labelledby="page-title">
+      <p class="eyebrow">Wybierz ćwiczenie</p>
+      <h1 id="page-title">Gotowy na próbę?</h1>
+      <p class="intro">Wybierz hack, aby rozpocząć ćwiczenie. Każda próba ma własne zasady i limit czasu.</p>
+
+      <section class="hack-group" aria-labelledby="small-sites-title">
+        <header class="group-heading">
+          <p class="eyebrow">Poziom placówki</p>
+          <h2 id="small-sites-title">Hacki dla małych placówek · 1–3</h2>
+          <p class="group-description">Krótkie zadania do ćwiczenia podstawowych umiejętności.</p>
+        </header>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">01</div>
+          <div>
+            <h3>Hack 1 — Pamięciówka</h3>
+            <p class="hack-description">Zapamiętaj kolejność krótkich błysków i kliknij niebieskie pola w tej samej kolejności. Żółte pole to pułapka.</p>
+            <span class="tag">PAMIĘĆ · 3 RUNDY</span>
+          </div>
+        </div>
+        <a class="button" href="hack1.html">Uruchom hack 1 <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">02</div>
+          <div>
+            <h3>Hack 2 — Vault Dial</h3>
+            <p class="hack-description">Obracaj tarczę i słuchaj sygnału; gdy pokrętło podświetli się na zielono, potwierdź pozycję. Znajdź wszystkie trzy zapadki.</p>
+            <span class="tag">ORIENTACJA · 3 POZYCJE</span>
+          </div>
+        </div>
+        <a class="button" href="hack2.html">Uruchom hack 2 <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">03</div>
+          <div>
+            <h3>Hack 3 — Signal Sync</h3>
+            <p class="hack-description">Naciśnij Q, W, E lub R, gdy odpowiadający mu poruszający się sygnał znajdzie się w podświetlonej strefie. Zsynchronizuj wszystkie cztery.</p>
+            <span class="tag">REFLEKS · 20 SEKUND</span>
+          </div>
+        </div>
+        <a class="button" href="hack3.html">Uruchom hack 3 <span aria-hidden="true">→</span></a>
+      </article>
+      </section>
+
+      <section class="hack-group" aria-labelledby="large-sites-title">
+        <header class="group-heading">
+          <p class="eyebrow">Poziom placówki</p>
+          <h2 id="large-sites-title">Hacki dla dużych placówek · 4–8</h2>
+          <p class="group-description">Bardziej złożone zadania wymagające analizy, planowania lub precyzji.</p>
+        </header>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">04</div>
+          <div>
+            <h3>Hack 4 — Rotary Cipher</h3>
+            <p class="hack-description">Dla każdego pierścienia odczytaj symbol bazowy i kierunek oraz długość przesunięcia. Obróć pierścień, ustaw wynik pod znacznikiem i sprawdź symbol.</p>
+            <span class="tag">SZYFR · 3 PIERŚCIENIE</span>
+          </div>
+        </div>
+        <a class="button" href="hack4.html">Uruchom hack 4 <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">05</div>
+          <div>
+            <h3>Hack 5 — Data Trace</h3>
+            <p class="hack-description">Zapamiętaj wymaganą sekwencję znaków. Gdy spada kolejny wymagany znak, naciśnij przycisk jego kolumny (1–5); pomyłki są ograniczone.</p>
+            <span class="tag">REFLEKS · 5 KOLUMN</span>
+          </div>
+        </div>
+        <a class="button" href="hack5.html">Uruchom hack 5 <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">06</div>
+          <div>
+            <h3>Hack Labirynt</h3>
+            <p class="hack-description">Obracaj płytki, aby połączyć wejście POWER z wyjściem TERMINAL jedną ciągłą trasą przez planszę.</p>
+            <span class="tag">LOGIKA · 30 SEKUND</span>
+          </div>
+        </div>
+        <a class="button" href="labirynt.html">Uruchom labirynt <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">07</div>
+          <div>
+            <h3>Wiercenie — Drill Control</h3>
+            <p class="hack-description">Ustaw RPM i nacisk w zakresach celu dla aktualnej warstwy, przytrzymaj WIERCENIE, a przy wysokiej temperaturze użyj chłodziwa (E).</p>
+            <span class="tag">PRECYZJA · 60 SEKUND</span>
+          </div>
+        </div>
+        <a class="button" href="wiercenie.html">Uruchom wiercenie <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="hack-card">
+        <div class="hack-copy">
+          <div class="hack-number" aria-hidden="true">08</div>
+          <div>
+            <h3>Pacyfik — Data Corruption</h3>
+            <p class="hack-description">Przeczytaj aktywną regułę, zaznacz blok, który jej nie spełnia, i użyj skanera. Oczyść macierz w trzech rundach.</p>
+            <span class="tag">ANALIZA · 3 RUNDY</span>
+          </div>
+        </div>
+        <a class="button" href="pacyfik.html">Uruchom Pacyfik <span aria-hidden="true">→</span></a>
+      </article>
+      </section>
+    </section>
+
+    <footer>Ćwiczenie demonstracyjne · wybierz hack, aby przejść dalej</footer>
+  </main>
+</body>
+</html>

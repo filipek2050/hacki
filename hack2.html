@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hack 2 — Vault Dial</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --orange: #f5b64e;
+      --dial-size: min(74vw, 330px);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    button, a { font: inherit; }
+    .app { width: min(100%, 1060px); margin: 0 auto; }
+    .topbar { display: flex; align-items: center; gap: 14px; padding: 5px 0 17px; border-bottom: 1px solid #284149; }
+    .brand-mark { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid #23616a; border-radius: 14px; background: #10272d; color: var(--cyan); font-size: 22px; }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .timer { margin-left: auto; text-align: right; }
+    .eyebrow, .status, .meta, .sequence-label { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
+    .eyebrow { color: #788a91; font-size: 9px; font-weight: 700; }
+    .time { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #40cda9, #51d9eb); transition: width .3s ease; }
+
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; margin: 17px 0 15px; padding: 10px 13px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; color: #819298; font-size: 9px; }
+    .meta strong { color: #c9d6d8; font-weight: 700; }
+    .meta .online { margin-left: auto; color: var(--cyan); }
+    .instruction { margin: 0 0 16px; color: #9cabb0; font-size: 12px; line-height: 1.6; }
+    .instruction::before { content: "›"; margin-right: 9px; color: var(--cyan); font-weight: 900; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(230px, .95fr); gap: 15px; }
+    .panel { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 15px; background: rgba(17, 29, 35, .9); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .panel-header h1, .panel-header h2 { margin: 3px 0 0; font-size: 13px; letter-spacing: .06em; }
+    .panel-header h2 { font-size: 12px; }
+    .pill { padding: 6px 9px; border: 1px solid #29515a; border-radius: 6px; background: #10252b; color: #70d9e4; font-size: 9px; font-weight: 750; white-space: nowrap; }
+
+    .dial-board {
+      display: grid;
+      min-height: 390px;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid #1a2a30;
+      border-radius: 12px;
+      background: radial-gradient(circle, rgba(42, 104, 111, .14), transparent 56%), #0b1419;
+    }
+
+    .dial-stage { position: relative; display: grid; width: min(100%, 410px); aspect-ratio: 1; place-items: center; }
+    .dial-shell {
+      position: relative;
+      display: grid;
+      width: var(--dial-size);
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid #40545b;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 26%, #25353d 0, #111b22 44%, #26353b 69%, #10191e 76%);
+      box-shadow: inset 0 0 0 5px #10181d, inset 0 0 0 8px #34444b, 0 14px 35px rgba(0, 0, 0, .45);
+    }
+
+    .dial-face {
+      position: relative;
+      width: 83%;
+      aspect-ratio: 1;
+      overflow: hidden;
+      border: 1px solid #26373e;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 48%, #192931 0, #101a20 60%, #0c151a 100%);
+      box-shadow: inset 0 0 0 5px rgba(105, 134, 144, .08), inset 0 0 25px rgba(0, 0, 0, .65);
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+
+    .dial-board.target-found .dial-face {
+      border-color: var(--green);
+      box-shadow: inset 0 0 0 5px rgba(75, 230, 175, .16), inset 0 0 25px rgba(0, 0, 0, .65), 0 0 22px rgba(75, 230, 175, .28);
+    }
+
+    .dial-board.target-found .hub {
+      border-color: var(--green);
+      background: radial-gradient(circle, #17483d, #0d171c);
+      box-shadow: 0 0 0 8px rgba(75, 230, 175, .12), inset 0 0 15px rgba(75, 230, 175, .12), 0 0 24px rgba(75, 230, 175, .42);
+    }
+
+    .dial-board.target-found .hub-value {
+      color: #a5f8cf;
+    }
+
+    .rotor { position: absolute; inset: 0; border-radius: 50%; touch-action: none; transition: transform .18s cubic-bezier(.2, .75, .3, 1); }
+    .tick { position: absolute; top: 50%; left: 50%; width: 2px; height: 8px; margin-left: -1px; border-radius: 2px; background: #5a6c72; transform: rotate(var(--angle)) translateY(-128px); }
+    .tick.major { width: 3px; height: 13px; background: #d3e2e4; }
+    .tick.medium { height: 11px; background: #91a4aa; }
+    .dial-number { position: absolute; top: 50%; left: 50%; color: #c4d2d4; font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700; text-shadow: 0 1px 5px #000; transform: rotate(var(--angle)) translateY(-99px) rotate(calc(-1 * var(--angle))); }
+
+    .pointer {
+      position: absolute;
+      z-index: 3;
+      top: 4%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      border-right: 8px solid transparent;
+      border-bottom: 15px solid var(--cyan);
+      border-left: 8px solid transparent;
+      filter: drop-shadow(0 0 8px rgba(84, 216, 233, .55));
+      transform: translateX(-50%);
+    }
+
+    .hub {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      z-index: 2;
+      display: grid;
+      width: 34%;
+      aspect-ratio: 1;
+      place-content: center;
+      border: 1px solid #31545d;
+      border-radius: 50%;
+      background: radial-gradient(circle, #14262d, #0d171c);
+      box-shadow: 0 0 0 8px rgba(39, 93, 101, .09), inset 0 0 15px rgba(0, 0, 0, .55), 0 0 24px rgba(40, 185, 164, .08);
+      text-align: center;
+      transform: translate(-50%, -50%);
+    }
+
+    .hub-label { color: #758b92; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .14em; }
+    .hub-value { margin: 4px 0 2px; color: var(--cyan); font-size: 28px; font-variant-numeric: tabular-nums; font-weight: 800; line-height: 1; }
+    .hub-unit { color: #71858b; font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: .16em; }
+
+    .controls { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; margin-top: 12px; }
+    .control-button, .button {
+      display: inline-flex;
+      min-height: 42px;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 15px;
+      border: 1px solid #2a424a;
+      border-radius: 8px;
+      background: #111e24;
+      color: #bac9cc;
+      cursor: pointer;
+      font-size: 10px;
+      font-weight: 750;
+      text-decoration: none;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    }
+
+    .control-button:hover, .button:hover { border-color: #4e8290; background: #172a31; }
+    .control-button:active { transform: scale(.98); }
+    .control-button:focus-visible, .button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .control-button { min-height: 40px; }
+    .control-button span { color: var(--cyan); font-size: 13px; }
+    .control-button:disabled { cursor: not-allowed; opacity: .48; }
+    .control-hint { grid-column: 1 / -1; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .1em; text-align: center; }
+    .confirm-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .confirm-button {
+      display: inline-flex;
+      min-height: 40px;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 15px;
+      border: 1px solid #347480;
+      border-radius: 8px;
+      background: #122a31;
+      color: #b6f5fb;
+      cursor: pointer;
+      font-size: 10px;
+      font-weight: 750;
+    }
+
+    .confirm-button:hover { border-color: #5bc4d4; background: #173841; }
+    .confirm-button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .confirm-button:disabled { cursor: not-allowed; opacity: .48; }
+
+    .sequence { margin-top: 16px; }
+    .sequence-head { display: flex; justify-content: space-between; color: #71848b; font-size: 9px; }
+    .sequence-label { font-size: 9px; }
+    .sequence-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 9px; }
+    .sequence-slot { display: flex; min-height: 37px; align-items: center; justify-content: center; gap: 7px; border: 1px solid #253940; border-radius: 6px; background: #0d171c; color: #6f858c; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 750; }
+    .sequence-slot .slot-index { color: #60737a; font-size: 8px; }
+    .sequence-slot.filled { border-color: #328a70; background: #133b31; color: var(--green); }
+    .sequence-slot.active { border-color: #367e91; background: #102b34; color: var(--cyan); box-shadow: 0 0 10px rgba(84, 216, 233, .1); }
+
+    .side-panel { display: flex; flex-direction: column; }
+    .round-card, .trace { padding: 13px; border: 1px solid #1d3037; border-radius: 9px; background: #0d171c; }
+    .round-card { margin: 1px 0 12px; }
+    .combination { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 9px; }
+    .combination span { display: grid; min-height: 31px; place-items: center; border: 1px solid #253940; border-radius: 6px; color: #526a72; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 750; }
+    .combination span.found { border-color: #328a70; background: #133b31; color: var(--green); }
+    .combination span.current { border-color: #347c8b; background: #102a32; color: var(--cyan); }
+    .trace { min-height: 136px; margin-top: 2px; }
+    .trace-state { margin: 12px 0 6px; color: var(--cyan); font-family: ui-monospace, monospace; font-size: 14px; font-weight: 800; letter-spacing: .1em; }
+    .trace-message { min-height: 27px; color: #70848a; font-size: 9px; line-height: 1.5; }
+    .bars { display: flex; height: 24px; align-items: end; gap: 3px; margin-top: 8px; }
+    .bars i { width: 5px; height: var(--height); border-radius: 3px 3px 0 0; background: #287c88; opacity: .8; }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 9px; align-items: center; margin-top: 13px; color: #7e9197; font-size: 9px; }
+    kbd { min-width: 25px; padding: 4px 6px; border: 1px solid #31535b; border-radius: 4px; background: #12232a; color: var(--cyan); font-family: ui-monospace, monospace; font-size: 8px; text-align: center; }
+
+    .bottom { display: flex; align-items: center; gap: 10px; min-height: 68px; margin-top: 15px; padding: 10px 2px; border-top: 1px solid #22343b; }
+    .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 11px rgba(84, 216, 233, .45); }
+    .status { color: #75868c; font-size: 9px; }
+    .status strong { color: var(--cyan); font-size: 10px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .button { min-height: 39px; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+
+    @media (max-width: 760px) {
+      body { padding: 14px; }
+      .layout { grid-template-columns: 1fr; }
+      .side-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .side-panel .panel-header, .trace, .keys { grid-column: 1 / -1; }
+      .side-panel .panel-header { margin-bottom: 3px; }
+      .round-card { margin: 0; }
+      .keys { grid-template-columns: auto 1fr auto 1fr; }
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 10px; }
+      .panel { padding: 12px; }
+      .dial-board { min-height: 330px; }
+      :root { --dial-size: min(76vw, 300px); }
+      .dial-number { font-size: 8px; }
+      .tick { transform: rotate(var(--angle)) translateY(-116px); }
+      .dial-number { transform: rotate(var(--angle)) translateY(-89px) rotate(calc(-1 * var(--angle))); }
+      .meta { gap: 8px; font-size: 8px; }
+      .meta .online { margin-left: 0; }
+      .bottom { flex-wrap: wrap; padding: 13px 2px; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+      .status { font-size: 8px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">◉</div>
+      <div>
+        <div class="brand-name">VAULT DIAL</div>
+        <div class="brand-subtitle">Namierz częstotliwość zapadek i odblokuj sejf</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer">40.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję do hacka 2" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Hack 2 — krok po kroku</h2>
+          <ol>
+            <li>Naciśnij <strong>ROZPOCZNIJ</strong>.</li>
+            <li>Obracaj tarczę przyciskami LEWO/PRAWO, strzałkami, kółkiem myszy albo przeciągając tarczę.</li>
+            <li>Słuchaj sygnału i obserwuj tarczę. Gdy pokrętło podświetli się na zielono, jesteś na właściwej pozycji.</li>
+            <li>Naciśnij <strong>POTWIERDŹ ZAPADKĘ</strong> albo spację. Powtórz dla wszystkich trzech zapadek.</li>
+          </ol>
+          <p>Jeśli pozycja nie jest zielona, nie potwierdzaj — obracaj dalej.</p>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress"></div></div>
+
+    <div class="meta">
+      <span>SEJF <strong>VX-2184</strong></span>
+      <span>ZAPADKI <strong id="latch-meta">0/3</strong></span>
+      <span class="online">● MECHANIZM STETOSKOPOWY</span>
+    </div>
+    <p class="instruction">Obracaj tarczę i wsłuchuj się w dźwięk. Gdy usłyszysz kliknięcie zapadki, samodzielnie ją potwierdź.</p>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="dial-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Mechanizm blokujący</div>
+            <h1 id="dial-title">ROTARY TUMBLER</h1>
+          </div>
+          <span class="pill" id="direction-pill">↻ OBRÓT W LEWO</span>
+        </div>
+
+        <div class="dial-board">
+          <div class="dial-stage" aria-label="Obrotowa tarcza sejfu">
+            <div class="pointer" aria-hidden="true"></div>
+            <div class="dial-shell">
+              <div class="dial-face">
+                <div class="rotor" id="rotor" aria-hidden="true"></div>
+                <div class="hub">
+                  <span class="hub-label">POZYCJA</span>
+                  <strong class="hub-value" id="position">00</strong>
+                  <span class="hub-unit">OBRÓT</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls" aria-label="Sterowanie tarczą">
+          <button class="control-button" id="left-button" type="button" aria-label="Obróć w lewo"><span>←</span> LEWO</button>
+          <button class="control-button" id="right-button" type="button" aria-label="Obróć w prawo">PRAWO <span>→</span></button>
+          <span class="control-hint">PRZECIĄGNIJ TARCZĘ / KÓŁKO MYSZY</span>
+        </div>
+        <div class="confirm-row">
+          <button class="confirm-button" id="confirm-button" type="button">POTWIERDŹ ZAPADKĘ <small>SPACE</small></button>
+        </div>
+
+        <div class="sequence">
+          <div class="sequence-head">
+            <span class="sequence-label">Postęp zapadek</span>
+            <span id="sequence-count">0/3</span>
+          </div>
+          <div class="sequence-slots" id="sequence-slots" aria-label="Postęp ustawiania zapadek"></div>
+        </div>
+      </section>
+
+      <aside class="panel side-panel" aria-labelledby="trace-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Analiza akustyczna</div>
+            <h2 id="trace-title">RESONANCE TRACE</h2>
+          </div>
+          <span aria-hidden="true" style="color:#4295a0">◜</span>
+        </div>
+        <div class="round-card">
+          <div class="eyebrow">Aktywna zapadka</div>
+          <div class="combination" id="combination" aria-label="Odnalezione zapadki"></div>
+        </div>
+        <div class="trace">
+          <div class="eyebrow">Live audio trace</div>
+          <div class="trace-state" id="trace-state">NASŁUCH</div>
+          <div class="trace-message" id="trace-message" role="status" aria-live="polite">Słuchaj dźwięku tarczy. Klik oznacza pozycję do potwierdzenia.</div>
+          <div class="bars" aria-hidden="true">
+            <i style="--height:52%"></i><i style="--height:76%"></i><i style="--height:88%"></i><i style="--height:65%"></i><i style="--height:47%"></i><i style="--height:36%"></i><i style="--height:29%"></i><i style="--height:44%"></i><i style="--height:63%"></i><i style="--height:83%"></i><i style="--height:69%"></i><i style="--height:48%"></i><i style="--height:34%"></i><i style="--height:42%"></i><i style="--height:59%"></i><i style="--height:72%"></i><i style="--height:51%"></i><i style="--height:65%"></i>
+          </div>
+        </div>
+        <div class="keys" aria-label="Skróty klawiaturowe">
+          <kbd>←</kbd><span>obrót w lewo</span>
+          <kbd>→</kbd><span>obrót w prawo</span>
+          <kbd>SPACJA</kbd><span>potwierdź zapadkę</span>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text">GOTOWY DO STARTU</strong></span>
+      <span class="status" id="round-status">[0/3]</span>
+      <div class="actions">
+        <button class="button primary" id="start-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">WRÓĆ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const totalPositions = 3;
+      const durationMs = 40000;
+      const rotor = document.getElementById("rotor");
+      const positionDisplay = document.getElementById("position");
+      const timerElement = document.getElementById("timer");
+      const progress = document.getElementById("progress");
+      const phasePill = document.getElementById("direction-pill");
+      const traceState = document.getElementById("trace-state");
+      const traceMessage = document.getElementById("trace-message");
+      const statusText = document.getElementById("status-text");
+      const statusDot = document.getElementById("status-dot");
+      const startButton = document.getElementById("start-button");
+      const confirmButton = document.getElementById("confirm-button");
+      const leftButton = document.getElementById("left-button");
+      const rightButton = document.getElementById("right-button");
+      const sequenceSlots = document.getElementById("sequence-slots");
+      const combination = document.getElementById("combination");
+      const sequenceCount = document.getElementById("sequence-count");
+      const latchMeta = document.getElementById("latch-meta");
+      const dialBoard = document.querySelector(".dial-board");
+
+      let targets = [];
+      let currentPosition = 0;
+      let solved = 0;
+      let phase = "ready";
+      let startedAt = 0;
+      let timerInterval = null;
+      let audioContext = null;
+      let dragX = null;
+
+      const modulo = (value, divisor) => ((value % divisor) + divisor) % divisor;
+
+      function createTargets() {
+        const positions = new Set();
+        while (positions.size < totalPositions) positions.add(Math.floor(Math.random() * 100));
+        return [...positions];
+      }
+
+      function createDialMarks() {
+        for (let index = 0; index < 60; index++) {
+          const angle = index * 6;
+          const tick = document.createElement("span");
+          tick.className = `tick${index % 10 === 0 ? " major" : index % 5 === 0 ? " medium" : ""}`;
+          tick.style.setProperty("--angle", `${angle}deg`);
+          rotor.append(tick);
+
+          if (index % 10 === 0) {
+            const label = document.createElement("span");
+            label.className = "dial-number";
+            label.style.setProperty("--angle", `${angle}deg`);
+            label.textContent = String(Math.round(index * (100 / 60))).padStart(2, "0");
+            rotor.append(label);
+          }
+        }
+      }
+
+      function renderProgress() {
+        sequenceSlots.replaceChildren();
+        combination.replaceChildren();
+        for (let index = 0; index < totalPositions; index++) {
+          const slot = document.createElement("span");
+          slot.className = `sequence-slot${index < solved ? " filled" : ""}${index === solved && phase === "active" ? " active" : ""}`;
+          slot.innerHTML = `<span class="slot-index">${index + 1}</span><span>${index < solved ? String(targets[index]).padStart(2, "0") : "—"}</span>`;
+          sequenceSlots.append(slot);
+
+          const lock = document.createElement("span");
+          lock.className = `${index < solved ? "found" : index === solved && phase === "active" ? "current" : ""}`.trim();
+          lock.textContent = index < solved ? String(targets[index]).padStart(2, "0") : "??";
+          combination.append(lock);
+        }
+        sequenceCount.textContent = `${solved}/${totalPositions}`;
+        latchMeta.textContent = `${solved}/${totalPositions}`;
+        document.getElementById("round-status").textContent = `[${solved}/${totalPositions}]`;
+        progress.style.width = `${solved / totalPositions * 100}%`;
+      }
+
+      function setMessage(state, message, status = state) {
+        traceState.textContent = state;
+        traceMessage.textContent = message;
+        statusText.textContent = status;
+      }
+
+      function circularDistance(first, second) {
+        const difference = Math.abs(first - second);
+        return Math.min(difference, 100 - difference);
+      }
+
+      function updateFeedback() {
+        positionDisplay.textContent = String(currentPosition).padStart(2, "0");
+        rotor.style.transform = `rotate(${currentPosition * 3.6}deg)`;
+        if (phase !== "active") {
+          dialBoard.classList.remove("target-found");
+          return;
+        }
+
+        const distance = circularDistance(currentPosition, targets[solved]);
+        dialBoard.classList.toggle("target-found", distance === 0);
+        playDialTone();
+        if (distance === 0) playClick();
+      }
+
+      function updateTimer() {
+        if (!startedAt) return;
+        const remaining = Math.max(0, durationMs - (Date.now() - startedAt));
+        timerElement.textContent = (remaining / 1000).toFixed(1).padStart(4, "0");
+        if (remaining === 0) finishGame("timeout");
+      }
+
+      function startTimer() {
+        startedAt = Date.now();
+        updateTimer();
+        timerInterval = window.setInterval(updateTimer, 100);
+      }
+
+      function stopTimer() {
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+      }
+
+      function setControlsEnabled(enabled) {
+        leftButton.disabled = !enabled;
+        rightButton.disabled = !enabled;
+        confirmButton.disabled = !enabled;
+      }
+
+      function startGame() {
+        targets = createTargets();
+        currentPosition = Math.floor(Math.random() * 100);
+        solved = 0;
+        while (currentPosition === targets[0]) currentPosition = modulo(currentPosition + 1, 100);
+        phase = "active";
+        statusDot.style.background = "var(--cyan)";
+        statusDot.style.boxShadow = "0 0 11px rgba(84, 216, 233, .45)";
+        setControlsEnabled(true);
+        startButton.disabled = true;
+        startButton.textContent = "W TRAKCIE";
+        phasePill.textContent = "OBRÓT W LEWO / PRAWO";
+        setMessage("NASŁUCH", "Słuchaj dźwięku tarczy. Klik oznacza pozycję do potwierdzenia.", "KRĘĆ I SŁUCHAJ");
+        renderProgress();
+        startTimer();
+        updateFeedback();
+      }
+
+      function rotate(direction) {
+        if (phase !== "active") return;
+        currentPosition = modulo(currentPosition + direction, 100);
+        updateFeedback();
+      }
+
+      function playClick() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioContext ??= new AudioContextClass();
+        if (audioContext.state === "suspended") audioContext.resume();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(1150, audioContext.currentTime);
+        oscillator.frequency.exponentialRampToValueAtTime(720, audioContext.currentTime + 0.045);
+        gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.16, audioContext.currentTime + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.075);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.08);
+      }
+
+      function playDialTone() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioContext ??= new AudioContextClass();
+        if (audioContext.state === "suspended") audioContext.resume();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = 320;
+        gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.025, audioContext.currentTime + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.035);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.035);
+      }
+
+      function playMiss() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioContext ??= new AudioContextClass();
+        if (audioContext.state === "suspended") audioContext.resume();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = 130;
+        gain.gain.value = 0.04;
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.11);
+      }
+
+      function confirmPosition() {
+        if (phase !== "active") return;
+        if (currentPosition !== targets[solved]) {
+          playMiss();
+          return;
+        }
+
+        phase = "transition";
+        solved++;
+        renderProgress();
+        statusDot.style.background = "var(--green)";
+        statusDot.style.boxShadow = "0 0 11px rgba(75, 230, 175, .55)";
+        phasePill.textContent = "ZAPADKA ODBLOKOWANA";
+        setMessage("POTWIERDZONO", solved === totalPositions ? "Zamek otwarty." : "Zapadka zapisana.", "POZYCJA POTWIERDZONA");
+
+        if (solved === totalPositions) {
+          finishGame("complete");
+          return;
+        }
+
+        phase = "active";
+        phasePill.textContent = "OBRÓT W LEWO / PRAWO";
+        setMessage("NASŁUCH", "Słuchaj dźwięku tarczy. Klik oznacza pozycję do potwierdzenia.", "KRĘĆ I SŁUCHAJ");
+        statusDot.style.background = "var(--cyan)";
+        statusDot.style.boxShadow = "0 0 11px rgba(84, 216, 233, .45)";
+        renderProgress();
+        updateFeedback();
+      }
+
+      function finishGame(reason) {
+        if (phase === "complete" || phase === "failed") return;
+        phase = reason === "complete" ? "complete" : "failed";
+        dialBoard.classList.remove("target-found");
+        stopTimer();
+        setControlsEnabled(false);
+        startButton.disabled = false;
+        startButton.textContent = "ZAGRAJ PONOWNIE";
+        if (reason === "complete") {
+          progress.style.width = "100%";
+          phasePill.textContent = "SEJF OTWARTY";
+          statusDot.style.background = "var(--green)";
+          statusDot.style.boxShadow = "0 0 11px rgba(75, 230, 175, .55)";
+          setMessage("SEJF ODBLOKOWANY", "Wszystkie trzy zapadki ustawione prawidłowo.", "HACK ZALICZONY");
+          window.showGameResult(true, "", Date.now() - startedAt);
+        } else {
+          phasePill.textContent = "LIMIT CZASU";
+          statusDot.style.background = "#ff886e";
+          statusDot.style.boxShadow = "0 0 11px rgba(255, 104, 82, .55)";
+          setMessage("KONIEC CZASU", "Upłynęło 40 sekund. Rozpocznij nową próbę.", "LIMIT 40 SEKUND — HACK ZAKOŃCZONY");
+          window.showGameResult(false, "Upłynął limit czasu. Spróbuj ponownie.");
+        }
+      }
+
+      function handleKeydown(event) {
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          rotate(-1);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          rotate(1);
+        } else if (event.code === "Space" && phase === "active") {
+          event.preventDefault();
+          confirmPosition();
+        }
+      }
+
+      document.addEventListener("keydown", handleKeydown);
+      leftButton.addEventListener("click", () => rotate(-1));
+      rightButton.addEventListener("click", () => rotate(1));
+      confirmButton.addEventListener("click", confirmPosition);
+      startButton.addEventListener("click", startGame);
+
+      rotor.addEventListener("pointerdown", (event) => {
+        if (phase !== "active") return;
+        dragX = event.clientX;
+        rotor.setPointerCapture(event.pointerId);
+      });
+      rotor.addEventListener("pointermove", (event) => {
+        if (dragX === null || phase !== "active") return;
+        const delta = event.clientX - dragX;
+        if (Math.abs(delta) >= 5) {
+          rotate(delta > 0 ? 1 : -1);
+          dragX = event.clientX;
+        }
+      });
+      rotor.addEventListener("pointerup", () => { dragX = null; });
+      rotor.addEventListener("pointercancel", () => { dragX = null; });
+      document.querySelector(".dial-board").addEventListener("wheel", (event) => {
+        if (phase !== "active") return;
+        event.preventDefault();
+        rotate(event.deltaY > 0 ? 1 : -1);
+      }, { passive: false });
+
+      createDialMarks();
+      setControlsEnabled(false);
+      renderProgress();
+      positionDisplay.textContent = String(currentPosition).padStart(2, "0");
+    })();
+  </script>
+</body>
+</html>

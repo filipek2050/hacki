@@ -1,0 +1,79 @@
+.help-row {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0;
+}
+
+.help-menu {
+  position: relative;
+}
+
+.help-toggle {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #347480;
+  border-radius: 50%;
+  background: #122a31;
+  color: #b6f5fb;
+  cursor: pointer;
+  font: 800 17px ui-monospace, monospace;
+  list-style: none;
+}
+
+.help-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.help-toggle:focus-visible {
+  outline: 2px solid #74e6f0;
+  outline-offset: 3px;
+}
+
+.help-menu[open] .help-toggle,
+.help-toggle:hover {
+  border-color: #5bc4d4;
+  background: #173841;
+}
+
+.help-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(390px, calc(100vw - 28px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 17px;
+  border: 1px solid #31515b;
+  border-radius: 11px;
+  background: #101c22;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .55);
+}
+
+.help-panel h2 {
+  margin: 0 0 11px;
+  color: #e8f4f4;
+  font-size: 15px;
+}
+
+.help-panel ol {
+  margin: 0;
+  padding-left: 21px;
+  color: #c1ced1;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.help-panel li + li {
+  margin-top: 9px;
+}
+
+.help-panel p {
+  margin: 13px 0 0;
+  color: #91a2a8;
+  font-size: 12px;
+  line-height: 1.5;
+}

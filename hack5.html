@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1116">
+  <title>Hack 5 — Data Trace</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0a1116;
+      color: #e8f4f4;
+      font-synthesis: none;
+      --panel: #111d23;
+      --line: #24353c;
+      --muted: #82949a;
+      --cyan: #54d8e9;
+      --green: #4be6af;
+      --orange: #f5b64e;
+      --danger: #ff886e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(35, 136, 147, .16), transparent 58%),
+        #0a1116;
+    }
+
+    button, a { font: inherit; }
+    .app { width: min(100%, 1120px); margin: 0 auto; }
+    .topbar { display: flex; align-items: center; gap: 14px; padding: 5px 0 17px; border-bottom: 1px solid #284149; }
+    .brand-mark { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid #23616a; border-radius: 14px; background: #10272d; color: var(--cyan); font-size: 22px; }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .1em; }
+    .brand-subtitle { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .timer { margin-left: auto; text-align: right; }
+    .eyebrow, .status, .meta, .column-label, .sequence-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow { color: #788a91; font-size: 9px; font-weight: 700; }
+    .time { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .progress-track { height: 3px; overflow: hidden; background: #1d3037; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #40cda9, #51d9eb); transition: width .1s linear; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; margin: 17px 0 15px; padding: 10px 13px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; color: #819298; font-size: 9px; }
+    .meta strong { color: #c9d6d8; font-weight: 700; }
+    .meta .online { margin-left: auto; color: var(--green); }
+    .instruction { margin: 0 0 16px; color: #9cabb0; font-size: 12px; line-height: 1.6; }
+    .instruction::before { content: "›"; margin-right: 9px; color: var(--cyan); font-weight: 900; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(240px, .82fr); gap: 15px; }
+    .panel { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 15px; background: rgba(17, 29, 35, .9); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .panel-header h1, .panel-header h2 { margin: 3px 0 0; font-size: 13px; letter-spacing: .06em; }
+    .panel-header h2 { font-size: 12px; }
+    .pill { padding: 6px 9px; border: 1px solid #29515a; border-radius: 6px; background: #10252b; color: #70d9e4; font-size: 9px; font-weight: 750; white-space: nowrap; }
+
+    .columns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+    .lane { min-width: 0; }
+    .column-label { margin-bottom: 6px; color: #71858b; font-size: 8px; text-align: center; }
+    .column-label strong { color: var(--cyan); font-size: 10px; }
+    .track {
+      position: relative;
+      height: clamp(280px, 42vw, 430px);
+      overflow: hidden;
+      border: 1px solid #1c3038;
+      border-radius: 9px;
+      background:
+        repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(96, 123, 132, .07) 28px, transparent 29px),
+        linear-gradient(180deg, #0b1318, #0d171c 50%, #0b1318);
+      box-shadow: inset 0 0 14px rgba(0, 0, 0, .35);
+    }
+
+    .track::before {
+      position: absolute;
+      z-index: 1;
+      top: 82%;
+      right: 0;
+      left: 0;
+      border-top: 1px dashed rgba(84, 216, 233, .65);
+      content: "";
+      box-shadow: 0 0 10px rgba(84, 216, 233, .13);
+    }
+
+    .track::after {
+      position: absolute;
+      z-index: 0;
+      top: 76%;
+      right: 0;
+      left: 0;
+      height: 12%;
+      background: rgba(84, 216, 233, .035);
+      content: "";
+    }
+
+    .falling-symbol {
+      position: absolute;
+      z-index: 2;
+      top: 0;
+      left: 50%;
+      display: grid;
+      width: min(76%, 56px);
+      height: 36px;
+      place-items: center;
+      border: 1px solid #31515b;
+      border-radius: 7px;
+      background: linear-gradient(145deg, #162a32, #102027);
+      color: #7f9ba2;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 16px;
+      font-weight: 850;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, .25);
+      transform: translateX(-50%);
+      will-change: top;
+    }
+
+    .falling-symbol.caught { border-color: #3ac492; background: #12392f; color: var(--green); }
+    .falling-symbol.wrong { border-color: #cb7859; background: #38241e; color: #ffad87; }
+    .lane-button {
+      width: 100%;
+      min-height: 39px;
+      margin-top: 8px;
+      border: 1px solid #31515b;
+      border-radius: 8px;
+      background: #12222a;
+      color: var(--cyan);
+      cursor: pointer;
+      font-family: ui-monospace, monospace;
+      font-size: 15px;
+      font-weight: 850;
+      transition: border-color .16s ease, background .16s ease, transform .16s ease;
+    }
+
+    .lane-button:hover:not(:disabled) { border-color: var(--cyan); background: #17323a; }
+    .lane-button:active:not(:disabled) { transform: scale(.96); }
+    .lane-button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .lane-button:disabled { cursor: default; opacity: .48; }
+    .key-hint { display: block; margin-top: 3px; color: #62767d; font-family: ui-monospace, monospace; font-size: 7px; font-weight: 500; }
+
+    .sequence-card { padding: 13px; border: 1px solid #1d2b31; border-radius: 9px; background: #0e171c; }
+    .sequence-label { color: #71848b; font-size: 8px; }
+    .sequence { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+    .sequence-symbol { display: grid; min-width: 0; min-height: 43px; place-items: center; border: 1px solid #243b42; border-radius: 6px; background: #111f25; color: #788d93; font-family: ui-monospace, monospace; font-size: clamp(12px, 2vw, 17px); font-weight: 850; }
+    .sequence-symbol.current { border-color: #4eabb8; background: #122a31; color: var(--cyan); box-shadow: 0 0 12px rgba(84, 216, 233, .1); }
+    .sequence-symbol.done { border-color: #267c70; background: #12392f; color: var(--green); }
+    .sequence-caption { margin: 9px 0 0; color: #71848b; font-size: 9px; line-height: 1.5; }
+
+    .readout { margin-top: 9px; padding: 11px; border: 1px solid #1d2b31; border-radius: 8px; background: #0e171c; }
+    .readout-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+    .readout-row + .readout-row { border-top: 1px solid #1c2a30; }
+    .readout-row strong { color: #d1dfe1; font-size: 11px; }
+    .readout-row strong.good { color: var(--green); }
+    .readout-row strong.bad { color: var(--danger); }
+
+    .history { margin-top: 11px; }
+    .history-head { display: flex; justify-content: space-between; gap: 10px; color: #71848b; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
+    .history-list { display: grid; gap: 6px; min-height: 105px; margin-top: 7px; padding: 9px; border: 1px solid #1d2b31; border-radius: 8px; background: #0b1419; }
+    .history-empty { display: grid; place-items: center; color: #52666d; font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: .08em; }
+    .history-item { display: flex; align-items: center; gap: 8px; color: #93a6ab; font-family: ui-monospace, monospace; font-size: 9px; }
+    .history-item strong { color: var(--cyan); }
+    .history-item .result { margin-left: auto; color: var(--green); }
+    .history-item .result.bad { color: var(--danger); }
+
+    .example { margin-top: 10px; padding: 11px; border: 1px solid #57452b; border-radius: 8px; background: rgba(79, 57, 24, .2); color: #a9afb0; font-size: 10px; line-height: 1.55; }
+    .example strong { color: var(--orange); font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: .08em; }
+    .example p { margin: 6px 0 0; }
+
+    .bottom { display: flex; align-items: center; gap: 10px; min-height: 68px; margin-top: 15px; padding: 10px 2px; border-top: 1px solid #22343b; }
+    .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #2a5966; box-shadow: 0 0 11px rgba(84, 216, 233, .25); }
+    .status { color: #75868c; font-size: 9px; }
+    .status strong { color: var(--cyan); font-size: 10px; }
+    .round-status { margin-left: 8px; color: #c4d2d4; font-family: ui-monospace, monospace; font-size: 10px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .button { display: inline-flex; min-height: 39px; align-items: center; justify-content: center; padding: 0 15px; border: 1px solid #2a424a; border-radius: 8px; background: #111e24; color: #bac9cc; cursor: pointer; font-size: 11px; font-weight: 750; text-decoration: none; transition: background .16s ease, border-color .16s ease; }
+    .button:hover { border-color: #4e8290; background: #172a31; }
+    .button.primary { border-color: #267c70; background: #12382f; color: #9af4ce; }
+    .button:focus-visible { outline: 2px solid #74e6f0; outline-offset: 3px; }
+    .button:disabled { cursor: default; opacity: .55; }
+
+    @media (max-width: 760px) {
+      body { padding: 14px; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .track { height: clamp(250px, 62vw, 360px); }
+    }
+
+    @media (max-width: 420px) {
+      body { padding: 10px; }
+      .panel { padding: 13px 10px; }
+      .columns { gap: 5px; }
+      .track { height: 270px; }
+      .lane-button { min-height: 35px; }
+      .meta { gap: 8px; font-size: 8px; }
+      .meta .online { margin-left: 0; }
+      .bottom { flex-wrap: wrap; }
+      .actions { width: 100%; margin-left: 0; }
+      .actions .button { flex: 1; }
+    }
+  </style>
+  <link rel="stylesheet" href="help.css">
+  <script src="help.js" defer></script>
+  <link rel="stylesheet" href="result.css">
+  <script src="result.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">⌗</div>
+      <div>
+        <div class="brand-name">DATA TRACE</div>
+        <div class="brand-subtitle">Zidentyfikuj właściwą sekwencję dostępu</div>
+      </div>
+      <div class="timer">
+        <div class="eyebrow">Czas</div>
+        <div class="time" id="timer" aria-live="off">45.0</div>
+      </div>
+    </header>
+    <div class="help-row">
+      <details class="help-menu">
+        <summary class="help-toggle" aria-label="Pokaż instrukcję do hacka 5" title="Instrukcja">?</summary>
+        <div class="help-panel" role="region" aria-labelledby="help-title">
+          <h2 id="help-title">Hack 5 — krok po kroku</h2>
+          <ol>
+            <li>Naciśnij <strong>ROZPOCZNIJ</strong> i zapamiętaj sekwencję znaków wyświetloną nad kolumnami.</li>
+            <li>Szukaj następnego wymaganego znaku w dowolnej kolumnie. Gdy znak zbliży się do przerywanej linii na dole, naciśnij numer tej kolumny: 1–5. Możesz kliknąć przycisk pod kolumną albo użyć klawisza z numerem.</li>
+            <li>Zbieraj znaki dokładnie w kolejności z sekwencji. Zły znak liczy się jako błąd.</li>
+            <li>Powtórz, aż zbierzesz wszystkie sześć znaków.</li>
+          </ol>
+        </div>
+      </details>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress"></div></div>
+
+    <div class="meta">
+      <span>WĘZEŁ <strong id="node-code">DT-0000</strong></span>
+      <span>PROTOKÓŁ <strong>HEX/POS</strong></span>
+      <span>DŁUGOŚĆ <strong>6 ZNAKÓW</strong></span>
+      <span class="online">● POŁĄCZENIE AKTYWNE</span>
+    </div>
+    <p class="instruction">Zbieraj wyświetlone znaki po kolei. Naciśnij numer kolumny, gdy właściwa litera lub cyfra spada przez linię przechwytywania.</p>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="columns-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Pakiety danych</div>
+            <h1 id="columns-title">PIĘĆ KANAŁÓW WEJŚCIOWYCH</h1>
+          </div>
+          <span class="pill">5 KOLUMN</span>
+        </div>
+        <div class="columns" id="columns" aria-label="Pięć kolumn spadających znaków"></div>
+      </section>
+
+      <aside class="panel" aria-labelledby="trace-title">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">Analiza</div>
+            <h2 id="trace-title">TRACE LOG</h2>
+          </div>
+          <span aria-hidden="true" style="color:#4295a0">◜</span>
+        </div>
+
+        <div class="sequence-card">
+          <div class="sequence-label">Sekwencja do złapania</div>
+          <div class="sequence" id="sequence" aria-label="Docelowa sekwencja sześciu znaków"></div>
+          <p class="sequence-caption" id="sequence-caption">Oczekiwanie na skanowanie.</p>
+        </div>
+
+        <div class="readout">
+          <div class="readout-row"><span>Pozostałe błędy</span><strong id="errors-value">0/3</strong></div>
+          <div class="readout-row"><span>Ostatni wynik</span><strong id="last-result">—</strong></div>
+          <div class="readout-row"><span>Zebrane znaki</span><strong id="progress-value">0/6</strong></div>
+        </div>
+
+        <div class="history">
+          <div class="history-head"><span>Historia prób</span><span id="history-count">0/5</span></div>
+          <div class="history-list" id="history-list" aria-live="polite">
+            <div class="history-empty">— BRAK ODCZYTÓW —</div>
+          </div>
+        </div>
+
+        <div class="example">
+          <strong>ⓘ JAK ZBIERAĆ ZNAKI</strong>
+          <p>Znajdź następny podświetlony znak. Gdy spadający symbol znajdzie się na poziomej linii, naciśnij numer jego kolumny. Zły znak zwiększa liczbę błędów.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="bottom">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span class="status">STATUS: <strong id="status-text" role="status" aria-live="polite">SKANOWANIE</strong></span>
+      <span class="round-status" id="round-status">[0/6]</span>
+      <div class="actions">
+        <button class="button primary" id="start-button" type="button">ROZPOCZNIJ</button>
+        <a class="button" href="index.html">WRÓĆ</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const durationMs = 45000;
+      const maxErrors = 3;
+      const sequenceLength = 6;
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const columnsElement = document.getElementById("columns");
+      const sequenceElement = document.getElementById("sequence");
+      const timerElement = document.getElementById("timer");
+      const progress = document.getElementById("progress");
+      const statusText = document.getElementById("status-text");
+      const statusDot = document.getElementById("status-dot");
+      const startButton = document.getElementById("start-button");
+      const modulo = (value, divisor) => ((value % divisor) + divisor) % divisor;
+
+      let columns = [];
+      let targetSequence = [];
+      let nextTarget = 0;
+      let errors = 0;
+      let attempts = 0;
+      let phase = "ready";
+      let startedAt = 0;
+      let lastFrameAt = 0;
+      let lastSpawnAt = 0;
+      let animationFrame = null;
+      let timerInterval = null;
+      let spawnInterval = null;
+      let audioContext = null;
+
+      function randomInteger(max) {
+        return Math.floor(Math.random() * max);
+      }
+
+      function renderColumns() {
+        columnsElement.replaceChildren();
+        columns = Array.from({ length: 5 }, (_, index) => {
+          const lane = document.createElement("div");
+          lane.className = "lane";
+          lane.innerHTML = `<div class="column-label">KOLUMNA <strong>${index + 1}</strong></div><div class="track" data-lane="${index}" aria-label="Kolumna ${index + 1}"></div><button class="lane-button" type="button" data-lane-button="${index}" aria-label="Złap znak w kolumnie ${index + 1}">${index + 1}<span class="key-hint">KLAWISZ</span></button>`;
+          columnsElement.append(lane);
+          const track = lane.querySelector(".track");
+          return { track, button: lane.querySelector(".lane-button"), items: [] };
+        });
+      }
+
+      function renderSequence() {
+        sequenceElement.replaceChildren();
+        targetSequence.forEach((symbol, index) => {
+          const slot = document.createElement("span");
+          slot.className = `sequence-symbol${index < nextTarget ? " done" : index === nextTarget && phase === "active" ? " current" : ""}`;
+          slot.textContent = symbol;
+          slot.dataset.sequenceIndex = String(index);
+          sequenceElement.append(slot);
+        });
+        const nextSymbol = targetSequence[nextTarget];
+        columns.forEach((lane) => {
+          lane.items.forEach((item) => item.element.classList.toggle("target", item.symbol === nextSymbol && !item.caught));
+        });
+        document.getElementById("sequence-caption").textContent = phase === "active"
+          ? nextSymbol ? `Następny znak do złapania: ${nextSymbol}` : "Sekwencja zebrana."
+          : "Rozpocznij próbę, aby odszyfrować sekwencję.";
+        document.getElementById("progress-value").textContent = `${nextTarget}/${sequenceLength}`;
+        document.getElementById("round-status").textContent = `[${nextTarget}/${sequenceLength}]`;
+      }
+
+      function setStatus(message, color) {
+        statusText.textContent = message;
+        statusText.style.color = color;
+        statusDot.style.background = color;
+        statusDot.style.boxShadow = `0 0 11px ${color}`;
+      }
+
+      function playTone(frequency, duration = 0.07) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioContext ??= new AudioContextClass();
+        if (audioContext.state === "suspended") audioContext.resume();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.09, audioContext.currentTime + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration);
+      }
+
+      function updateCounters() {
+        document.getElementById("errors-value").textContent = `${errors}/${maxErrors}`;
+        document.getElementById("history-count").textContent = `${Math.min(attempts, 5)}/5`;
+      }
+
+      function addHistory(symbol, laneIndex, correct) {
+        const history = document.getElementById("history-list");
+        if (history.querySelector(".history-empty")) history.replaceChildren();
+        const entry = document.createElement("div");
+        entry.className = "history-item";
+        const position = document.createElement("span");
+        position.textContent = String(attempts).padStart(2, "0");
+        const read = document.createElement("strong");
+        read.textContent = `${symbol} · KOLUMNA ${laneIndex + 1}`;
+        const result = document.createElement("span");
+        result.className = `result${correct ? "" : " bad"}`;
+        result.textContent = correct ? "ZGODNY" : "BŁĄD";
+        entry.append(position, read, result);
+        history.prepend(entry);
+        while (history.children.length > 5) history.lastElementChild.remove();
+        updateCounters();
+      }
+
+      function updateButtons() {
+        columns.forEach(({ button }) => { button.disabled = phase !== "active"; });
+      }
+
+      function updateProgress() {
+        timerElement.textContent = (durationMs / 1000).toFixed(1);
+        progress.style.width = "0%";
+      }
+
+      function stopGame(won, message) {
+        if (phase === "won" || phase === "failed") return;
+        phase = won ? "won" : "failed";
+        cancelAnimationFrame(animationFrame);
+        clearInterval(timerInterval);
+        clearInterval(spawnInterval);
+        timerInterval = null;
+        spawnInterval = null;
+        animationFrame = null;
+        columns.forEach((lane) => {
+          lane.items.forEach((item) => item.element.remove());
+          lane.items = [];
+        });
+        if (won) {
+          progress.style.width = "100%";
+          setStatus("SEKWENCJA ZŁAPANA — HACK ZALICZONY", "var(--green)");
+          document.getElementById("last-result").textContent = "6/6";
+          document.getElementById("last-result").className = "good";
+          window.showGameResult(true, "", performance.now() - startedAt);
+        } else {
+          setStatus(message, "var(--danger)");
+          window.showGameResult(false, message, 0);
+        }
+        startButton.disabled = false;
+        startButton.textContent = "ZAGRAJ PONOWNIE";
+        updateButtons();
+        renderSequence();
+      }
+
+      function registerCatch(laneIndex) {
+        if (phase !== "active") return;
+        const lane = columns[laneIndex];
+        const catchY = lane.track.clientHeight * 0.82;
+        const candidates = lane.items
+          .filter((item) => !item.caught && Math.abs(item.y + item.element.offsetHeight / 2 - catchY) <= 26)
+          .sort((a, b) => Math.abs(a.y + a.element.offsetHeight / 2 - catchY) - Math.abs(b.y + b.element.offsetHeight / 2 - catchY));
+        if (!candidates.length) return;
+
+        const item = candidates[0];
+        item.caught = true;
+        attempts++;
+        const correct = item.symbol === targetSequence[nextTarget];
+        item.element.classList.add(correct ? "caught" : "wrong");
+        document.getElementById("last-result").textContent = correct ? `${item.symbol} · ZGODNY` : `${item.symbol} · BŁĄD`;
+        document.getElementById("last-result").className = correct ? "good" : "bad";
+        addHistory(item.symbol, laneIndex, correct);
+
+        if (correct) {
+          nextTarget++;
+          playTone(780);
+          setStatus("ZNAK ZGODNY", "var(--green)");
+          if (nextTarget === sequenceLength) {
+            stopGame(true);
+            return;
+          }
+          renderSequence();
+        } else {
+          errors++;
+          document.getElementById("errors-value").textContent = `${errors}/${maxErrors}`;
+          playTone(180, 0.12);
+          setStatus(`BŁĘDNY ZNAK — POZOSTAŁE BŁĘDY: ${maxErrors - errors}`, "var(--orange)");
+          if (errors >= maxErrors) {
+            stopGame(false, "ZA DUŻO BŁĘDÓW — HACK ZAKOŃCZONY");
+            return;
+          }
+        }
+        window.setTimeout(() => item.element.remove(), 130);
+      }
+
+      function spawnSymbol() {
+        if (phase !== "active") return;
+        const laneIndex = randomInteger(columns.length);
+        const symbol = Math.random() < 0.42 ? targetSequence[nextTarget] : alphabet[randomInteger(alphabet.length)];
+        const element = document.createElement("span");
+        element.className = "falling-symbol";
+        element.textContent = symbol;
+        element.dataset.symbol = symbol;
+        element.dataset.lane = String(laneIndex + 1);
+        columns[laneIndex].track.append(element);
+        columns[laneIndex].items.push({ element, symbol, y: -38, speed: (108 + Math.min(nextTarget * 8, 48)) * 1.25, caught: false });
+      }
+
+      function animate(now) {
+        if (phase !== "active") return;
+        const delta = Math.min(now - lastFrameAt, 50) / 1000;
+        lastFrameAt = now;
+        const timeSinceStart = now - startedAt;
+        if (timeSinceStart - lastSpawnAt >= 720) {
+          spawnSymbol();
+          lastSpawnAt = timeSinceStart;
+        }
+
+        columns.forEach((lane) => {
+          const height = lane.track.clientHeight;
+          lane.items = lane.items.filter((item) => {
+            item.y += item.speed * delta;
+            item.element.style.top = `${item.y}px`;
+            if (item.y > height) {
+              item.element.remove();
+              return false;
+            }
+            return true;
+          });
+        });
+        animationFrame = requestAnimationFrame(animate);
+      }
+
+      function updateTimer() {
+        if (phase !== "active") return;
+        const remainingMs = Math.max(0, durationMs - (performance.now() - startedAt));
+        timerElement.textContent = (remainingMs / 1000).toFixed(1);
+        progress.style.width = `${((durationMs - remainingMs) / durationMs) * 100}%`;
+        if (remainingMs <= 0) stopGame(false, "LIMIT 45 SEKUND — HACK ZAKOŃCZONY");
+      }
+
+      function startGame() {
+        cancelAnimationFrame(animationFrame);
+        clearInterval(timerInterval);
+        clearInterval(spawnInterval);
+        columns.forEach((lane) => {
+          lane.items.forEach((item) => item.element.remove());
+          lane.items = [];
+        });
+        targetSequence = Array.from({ length: sequenceLength }, () => alphabet[randomInteger(alphabet.length)]);
+        nextTarget = 0;
+        errors = 0;
+        attempts = 0;
+        phase = "active";
+        startedAt = performance.now();
+        lastFrameAt = startedAt;
+        lastSpawnAt = 0;
+        startButton.disabled = true;
+        startButton.textContent = "W TRAKCIE";
+        document.getElementById("node-code").textContent = `DT-${randomInteger(0x10000).toString(16).padStart(4, "0").toUpperCase()}`;
+        document.getElementById("last-result").textContent = "—";
+        document.getElementById("last-result").className = "";
+        document.getElementById("history-list").innerHTML = '<div class="history-empty">— BRAK ODCZYTÓW —</div>';
+        updateCounters();
+        updateProgress();
+        updateButtons();
+        renderSequence();
+        setStatus("SKANOWANIE", "var(--cyan)");
+        timerInterval = window.setInterval(updateTimer, 100);
+        animationFrame = requestAnimationFrame(animate);
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+        const match = event.key.match(/^[1-5]$/) ? event.key : event.code.match(/^Numpad([1-5])$/)?.[1];
+        if (!match || phase !== "active") return;
+        event.preventDefault();
+        registerCatch(Number(match) - 1);
+      });
+
+      startButton.addEventListener("click", startGame);
+      renderColumns();
+      columns.forEach(({ button }, index) => button.addEventListener("click", () => registerCatch(index)));
+      updateButtons();
+      renderSequence();
+    })();
+  </script>
+</body>
+</html>
